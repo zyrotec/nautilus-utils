@@ -956,6 +956,9 @@ copy_dialog_page (GSettings *settings)
                              switch_row (settings, "copy-dialog-expanded", "Show More Details",
                                          "Open the window with the progress ring, speed graph and details"));
   adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
+                             switch_row (settings, "copy-dialog-show-percent", "Percentage Next to the Bar",
+                                         "Show “40%” right of the progress bar"));
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
                              enum_row (settings, "copy-dialog-title", "Window Title",
                                        (const char *[]) { "Percentage Complete", "Time Remaining", NULL },
                                        copy_title_nicks));

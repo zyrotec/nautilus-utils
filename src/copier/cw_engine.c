@@ -17,6 +17,7 @@
 
 #define BUFFER_SIZE        (1024 * 1024)      /* read / write step */
 #define COPY_RANGE_STEP    (8 * 1024 * 1024)  /* copy_file_range step */
+#define WRITEBACK_WINDOW   (32 * 1024 * 1024) /* at most this much written but not yet on the destination */
 #define ITEM_WEIGHT        8192               /* progress: what one item counts besides its bytes */
 #define FREE_CHECK_US      (2 * G_USEC_PER_SEC)
 #define MAX_DEPTH          4096               /* folders nested deeper are reported as errors */
@@ -828,6 +829,16 @@ copy_stream (CwJob   *job,
       if (r == 0)
         break;
       done += (guint64) r;
+      /* Honest progress: start writing what was just copied out to the destination, and wait for what was copied a
+       * window ago. Without it a slow destination (USB stick, network share) takes the whole file into the page
+       * cache at once — the bar runs ahead, then sits at the file's end while it closes (owner's report §15.14). */
+      if (fd_out >= 0)
+        {
+          sync_file_range (fd_out, (off64_t) (done - (guint64) r), r, SYNC_FILE_RANGE_WRITE);
+          if (done > WRITEBACK_WINDOW)
+            sync_file_range (fd_out, 0, (off64_t) (done - WRITEBACK_WINDOW),
+                             SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
+        }
       set_file_progress (job, done);
       throttle (job);
     }

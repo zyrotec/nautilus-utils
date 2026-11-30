@@ -23,9 +23,10 @@ static const char *style_sheet =
   ".cw-icon { -gtk-icon-size: 18px; opacity: 0.85; }"
   ".cw-body { padding: 4px 18px 14px 18px; }"
   ".cw-body label { padding: 1px 0; }"
-  ".cw-body .dim-label { font-size: 0.92em; }"
+  /* Small text only at GNOME's caption size: other fractions of the owner's font (Adwaita Sans, slight hinting)
+   * flatten the tops of "1" and "l" (§15.14) */
   ".cw-barline { margin-bottom: 2px; }"
-  ".cw-subtitle { font-size: 0.88em; }"
+  ".cw-subtitle { font-size: 0.82em; }"
   ".cw-top { padding: 4px 18px 6px 18px; }"
   ".cw-subtitle-expanded { padding: 2px 18px 12px 18px; }"
   "progressbar.cw-bar > trough, progressbar.cw-bar > trough > progress { min-height: 6px; border-radius: 99px; }"
@@ -33,11 +34,12 @@ static const char *style_sheet =
   "progressbar.cw-row-bar > trough { min-width: 70px; }"
   "progressbar.cw-bar > trough { min-width: 60px; }"
   ".cw-percent { margin-left: 2px; }"
-  ".cw-rowline { padding: 0 18px 11px 46px; font-size: 0.92em; }"
-  ".cw-details { padding: 10px 18px; font-size: 0.88em; }"
+  ".cw-rowline { padding: 0 18px 11px 46px; font-size: 0.82em; }"
+  ".cw-details { padding: 10px 18px; font-size: 0.82em; }"
   ".cw-details label { padding: 2px 0; }"
-  ".cw-options { padding: 8px 18px; font-size: 0.92em; }"
+  ".cw-options { padding: 8px 18px; }"
   ".cw-foot { padding: 6px; }"
+  ".cw-foot button.circular { min-width: 34px; min-height: 34px; }"
   ".cw-more { padding: 6px 12px; font-weight: normal; }"
   "cw-ring .cw-ring-percent { font-size: 1.45em; font-weight: 500; }"
   "cw-ring .cw-ring-caption { font-size: 0.75em; }"
@@ -52,6 +54,7 @@ typedef struct
   GSettings *settings; /* owned, may be NULL (schema not installed) */
   CwWindow  *window;   /* borrowed (the application holds it), NULL while none */
   gboolean   has_title; /* the installed schema has copy-dialog-title (an older one doesn't) */
+  gboolean   has_percent; /* … and copy-dialog-show-percent */
   gboolean   shot_armed;
 } App;
 
@@ -85,6 +88,25 @@ on_title_setting (GSettings  *settings,
   (void) data;
   if (app_state.window != NULL)
     cw_window_set_title_mode (app_state.window, setting_title ());
+}
+
+static gboolean
+setting_show_percent (void)
+{
+  return app_state.settings == NULL || !app_state.has_percent ||
+         g_settings_get_boolean (app_state.settings, "copy-dialog-show-percent");
+}
+
+static void
+on_percent_setting (GSettings  *settings,
+                    const char *key,
+                    gpointer    data)
+{
+  (void) settings;
+  (void) key;
+  (void) data;
+  if (app_state.window != NULL)
+    cw_window_set_show_percent (app_state.window, setting_show_percent ());
 }
 
 static gboolean
@@ -149,6 +171,7 @@ add_job (GApplication *gapp,
       app_state.window = cw_window_new (GTK_APPLICATION (gapp), details || setting_bool ("copy-dialog-expanded"));
       g_signal_connect (app_state.window, "destroy", G_CALLBACK (on_window_destroy), NULL);
       cw_window_set_title_mode (app_state.window, setting_title ());
+      cw_window_set_show_percent (app_state.window, setting_show_percent ());
     }
   g_autoptr (CwJob) job = cw_job_new (op, dest, sources, n);
   cw_job_set_verify (job, verify || setting_bool ("copy-dialog-verify"));
@@ -265,6 +288,9 @@ on_startup (GApplication *gapp)
   if (schema != NULL && g_settings_schema_has_key (schema, "copy-dialog-verify"))
     app_state.settings = g_settings_new (SCHEMA_ID);
   app_state.has_title = app_state.settings != NULL && g_settings_schema_has_key (schema, "copy-dialog-title");
+  app_state.has_percent = app_state.settings != NULL && g_settings_schema_has_key (schema, "copy-dialog-show-percent");
+  if (app_state.has_percent)
+    g_signal_connect (app_state.settings, "changed::copy-dialog-show-percent", G_CALLBACK (on_percent_setting), NULL);
   if (app_state.has_title)
     g_signal_connect (app_state.settings, "changed::copy-dialog-title", G_CALLBACK (on_title_setting), NULL);
   const char *throttle = g_getenv ("NU_CW_THROTTLE");

@@ -33,6 +33,10 @@ gboolean   cw_card_is_done  (CwCard     *card);
 void       cw_card_tick     (CwCard     *card,
                              gboolean    sample);
 
+/* Whether the percentage is shown next to the progress bars (copy-dialog-show-percent). */
+void       cw_card_set_show_percent (CwCard  *card,
+                                     gboolean show);
+
 /* Signals: "dismiss" (remove this card), "toggle-row" (the chevron of a row was clicked), "expanded-changed"
  * (More / Fewer details: the window is resized). */
 

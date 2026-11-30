@@ -24,6 +24,10 @@ typedef enum
 void      cw_window_set_title_mode (CwWindow   *window,
                                     CwTitleMode mode);
 
+/* The percentage next to the progress bars (copy-dialog-show-percent). */
+void      cw_window_set_show_percent (CwWindow *window,
+                                      gboolean  show);
+
 /* Adds a card for @job and queues it (starts it when its drives are free). */
 void      cw_window_add_job (CwWindow       *window,
                              CwJob          *job);

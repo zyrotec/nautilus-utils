@@ -1,7 +1,8 @@
 /* Copy window (PLAN.md §15.4, owner's review §15.13). See cw_window.h.
  *
- * A title bar (the title is the progress: "8% complete" or "1 h 56 min left") with Pause and Cancel next to the
- * window buttons; under it the cards. As wide as Windows 11's copy dialog in both views. */
+ * A title bar (the title is the progress: "8% complete" or "1 h 56 min left"); under it the cards (a single job's
+ * Pause / Cancel are in its More details row). Always as wide as Windows 11's copy dialog: an AdwClamp holds the
+ * whole content to WIDTH, so neither a long title nor a long name can widen the window. */
 #include "cw_window.h"
 
 #include <math.h>
@@ -25,8 +26,7 @@ struct _CwWindow
   guint     ticks;
   gboolean  closing;    /* "Stop all" was chosen */
   CwTitleMode title_mode;
-  GtkWidget *pause;     /* title bar buttons (owned by the header bar) */
-  GtkWidget *cancel;
+  gboolean  show_percent;
 };
 
 G_DEFINE_FINAL_TYPE (CwWindow, cw_window, ADW_TYPE_APPLICATION_WINDOW)
@@ -61,7 +61,7 @@ relayout (CwWindow *self)
 static void
 update_title (CwWindow *self)
 {
-  guint n = 0, running = 0, paused = 0, waiting = 0;
+  guint n = 0, running = 0, paused = 0, waiting = 0; /* @n: cards shown */
   double done = 0, total = 0;
   gint64 eta = 0;
   gboolean eta_known = TRUE;
@@ -102,18 +102,6 @@ update_title (CwWindow *self)
   if (g_strcmp0 (gtk_window_get_title (GTK_WINDOW (self)), title) != 0)
     gtk_window_set_title (GTK_WINDOW (self), title);
 
-  gtk_widget_set_visible (self->pause, running > 0);
-  gboolean all_paused = running > 0 && paused == running;
-  gtk_button_set_icon_name (GTK_BUTTON (self->pause),
-                            all_paused ? "media-playback-start-symbolic" : "media-playback-pause-symbolic");
-  const char *pt = all_paused ? (n > 1 ? "Resume All" : "Resume") : (n > 1 ? "Pause All" : "Pause");
-  gtk_widget_set_tooltip_text (self->pause, pt);
-  gtk_accessible_update_property (GTK_ACCESSIBLE (self->pause), GTK_ACCESSIBLE_PROPERTY_LABEL, pt, -1);
-  gtk_widget_set_sensitive (self->pause, waiting < running);
-  gtk_widget_set_visible (self->cancel, running > 0);
-  const char *ct = n > 1 ? "Cancel All" : "Cancel";
-  gtk_widget_set_tooltip_text (self->cancel, ct);
-  gtk_accessible_update_property (GTK_ACCESSIBLE (self->cancel), GTK_ACCESSIBLE_PROPERTY_LABEL, ct, -1);
 }
 
 void
@@ -194,46 +182,6 @@ on_stop_all (gboolean stop,
     }
 }
 
-/* Title bar Pause: pauses every running job, or resumes them all when all are paused. */
-static void
-on_pause_all (CwWindow *self)
-{
-  gboolean all_paused = TRUE;
-  for (GtkWidget *c = gtk_widget_get_first_child (self->list); c != NULL; c = gtk_widget_get_next_sibling (c))
-    {
-      if (cw_card_is_done (CW_CARD (c)))
-        continue;
-      CwProgress p = { 0 };
-      cw_job_get_progress (cw_card_get_job (CW_CARD (c)), &p);
-      all_paused = all_paused && p.paused;
-      cw_progress_clear (&p);
-    }
-  for (GtkWidget *c = gtk_widget_get_first_child (self->list); c != NULL; c = gtk_widget_get_next_sibling (c))
-    if (!cw_card_is_done (CW_CARD (c)))
-      cw_job_set_paused (cw_card_get_job (CW_CARD (c)), !all_paused);
-  update_title (self);
-}
-
-/* Title bar Cancel: one job is cancelled at once; several ask first. */
-static void
-on_cancel_all (CwWindow *self)
-{
-  if (n_cards (self) == 1)
-    cw_job_cancel (cw_card_get_job (CW_CARD (gtk_widget_get_first_child (self->list))));
-  else
-    cw_stop_all_present (GTK_WINDOW (self), on_stop_all, g_object_ref (self));
-}
-
-static GtkWidget *
-title_button (const char *icon,
-              const char *tooltip)
-{
-  GtkWidget *b = gtk_button_new_from_icon_name (icon);
-  gtk_widget_set_tooltip_text (b, tooltip);
-  gtk_accessible_update_property (GTK_ACCESSIBLE (b), GTK_ACCESSIBLE_PROPERTY_LABEL, tooltip, -1);
-  return b;
-}
-
 static gboolean
 on_close_request (GtkWindow *window)
 {
@@ -267,6 +215,7 @@ static void
 cw_window_init (CwWindow *self)
 {
   self->queue = cw_queue_new ();
+  self->show_percent = TRUE;
   gtk_widget_add_css_class (GTK_WIDGET (self), "cw-window");
   gtk_window_set_resizable (GTK_WINDOW (self), FALSE);
   gtk_widget_set_size_request (GTK_WIDGET (self), WIDTH, 40); /* not libadwaita's 360 × 200 minimum: fit the cards */
@@ -278,16 +227,22 @@ cw_window_init (CwWindow *self)
   gtk_window_handle_set_child (GTK_WINDOW_HANDLE (handle), self->list);
   GtkWidget *header = adw_header_bar_new ();
   gtk_widget_add_css_class (header, "flat");
-  self->cancel = title_button ("process-stop-symbolic", "Cancel");
-  self->pause = title_button ("media-playback-pause-symbolic", "Pause");
-  g_signal_connect_swapped (self->pause, "clicked", G_CALLBACK (on_pause_all), self);
-  g_signal_connect_swapped (self->cancel, "clicked", G_CALLBACK (on_cancel_all), self);
-  adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->cancel); /* next to the window buttons */
-  adw_header_bar_pack_end (ADW_HEADER_BAR (header), self->pause);
+  /* The title: shortens itself rather than ask for more width as it changes */
+  GtkWidget *title = gtk_label_new (NULL);
+  gtk_widget_add_css_class (title, "title");
+  gtk_label_set_ellipsize (GTK_LABEL (title), PANGO_ELLIPSIZE_END);
+  gtk_label_set_width_chars (GTK_LABEL (title), 5);
+  gtk_label_set_max_width_chars (GTK_LABEL (title), 20);
+  g_object_bind_property (self, "title", title, "label", G_BINDING_SYNC_CREATE);
+  adw_header_bar_set_title_widget (ADW_HEADER_BAR (header), title);
   GtkWidget *toolbar = adw_toolbar_view_new ();
   adw_toolbar_view_add_top_bar (ADW_TOOLBAR_VIEW (toolbar), header);
   adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar), handle);
-  adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), toolbar);
+  GtkWidget *clamp = adw_clamp_new (); /* exactly WIDTH, whatever the content would like */
+  adw_clamp_set_maximum_size (ADW_CLAMP (clamp), WIDTH);
+  adw_clamp_set_tightening_threshold (ADW_CLAMP (clamp), WIDTH);
+  adw_clamp_set_child (ADW_CLAMP (clamp), toolbar);
+  adw_application_window_set_content (ADW_APPLICATION_WINDOW (self), clamp);
   self->tick_id = g_timeout_add (TICK_MS, tick, self);
 }
 
@@ -305,6 +260,7 @@ cw_window_add_job (CwWindow *self,
                    CwJob    *job)
 {
   GtkWidget *card = cw_card_new (job);
+  cw_card_set_show_percent (CW_CARD (card), self->show_percent);
   g_signal_connect (card, "dismiss", G_CALLBACK (on_dismiss), self);
   g_signal_connect (card, "toggle-row", G_CALLBACK (on_toggle_row), self);
   g_signal_connect (card, "expanded-changed", G_CALLBACK (on_expanded_changed), self);
@@ -339,4 +295,13 @@ cw_window_save_png (GtkWindow  *self,
   g_autoptr (GdkTexture) tex = gsk_renderer_render_texture (renderer, node,
                                                             &GRAPHENE_RECT_INIT (0, 0, width + 2 * pad, height + 2 * pad));
   return gdk_texture_save_to_png (tex, path);
+}
+
+void
+cw_window_set_show_percent (CwWindow *self,
+                            gboolean  show)
+{
+  self->show_percent = show;
+  for (GtkWidget *c = gtk_widget_get_first_child (self->list); c != NULL; c = gtk_widget_get_next_sibling (c))
+    cw_card_set_show_percent (CW_CARD (c), show);
 }

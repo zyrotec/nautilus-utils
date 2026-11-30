@@ -531,6 +531,11 @@
       <summary>The copy window's title: the percentage done or the time left</summary>
     </key>
 
+    <key name="copy-dialog-show-percent" type="b">
+      <default>true</default>
+      <summary>Show the percentage next to the copy window's progress bar</summary>
+    </key>
+
     <key name="folder-views-defaults-captured" type="b">
       <default>false</default>
       <summary>Whether the folder views default was copied from Files' settings</summary>

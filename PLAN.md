@@ -2728,3 +2728,28 @@ or the percentage (a setting); *Copying N items from A to B* below the progress 
 - The jagged "0 bytes/s" graph came from GIO's copy to the network share reporting progress only now and then: our
   own copy loop is now used whenever *one* side is local (only remote → remote stays GIO's, for server-side copies);
   the speed is measured over 3 s.
+
+### 15.14 Owner's second review (2026-11-30)
+
+Owner (images: compact and expanded while copying to a network share): "Speed text is cut off on the top"; smaller
+speed text in the graph; Pause and Cancel in the More details row, on the right; the width changes as the title
+changes; the graph as tall as the ring; the verify switch at the right; an option to hide the percentage next to the
+bar. Done:
+
+- **"Cut off":** not a clip — the owner's font (Adwaita Sans, slight hinting) at fractional sizes around 10 pt (the
+  speed line was 0.92 em) flattens the tops of "1" and "l" (checked on six labels at 8.5–11 pt, with and without
+  ellipsizing). The speed line is back at the normal size; small text uses GNOME's caption size (0.82 em) only.
+- Pause / Cancel (✕) at the right of the More details row; the title bar has only the title and the window buttons.
+  The queue's rows keep their own.
+- **Width:** the title is an ellipsizing label (max 20 chars) bound to the window title, and an `AdwClamp` (460 px)
+  holds the whole content, so no title or name can change the width.
+- Expanded: "Now copying … 1 of N items" on top, then ring | graph, both 84 px tall; the graph's speed text at
+  0.7 × the font. Switch rows: icon and text at the left, the switch at the right edge.
+- New key `copy-dialog-show-percent` (b, true), settings row *Percentage Next to the Bar*; followed live (an older
+  schema without it is ignored).
+- **Found in the owner's images:** a file at 367.4 MB / 367.4 MB and 0 bytes/s, "160 h left": the whole file went
+  into the page cache at once and closing it waited for the network share. The copy loop now starts write-back of
+  every step (`sync_file_range` WRITE) and waits for what was written more than 32 MB ago, so the progress follows
+  what reaches the destination (USB sticks too); a destination's stalls no longer swing the time left, which now
+  uses the average speed since the last (re)start once that spans 3 s (test: 1 GB in 10 s, then a 5 s stall → 15 s
+  for the next GB, not "∞").

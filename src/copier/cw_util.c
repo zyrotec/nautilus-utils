@@ -241,6 +241,11 @@ cw_speed_add (CwSpeed *s,
       if (bytes_done < s->bytes[last] || now_us <= s->t[last])
         return;
     }
+  if (s->count == 0)
+    {
+      s->first_t = now_us;
+      s->first_bytes = bytes_done;
+    }
   s->t[s->head] = now_us;
   s->bytes[s->head] = bytes_done;
   s->head = (s->head + 1) % CW_SPEED_SAMPLES;
@@ -288,9 +293,17 @@ cw_speed_eta (const CwSpeed *s,
 {
   if (remaining == 0)
     return 0;
-  if (s->smoothed < 1)
+  double rate = s->smoothed;
+  if (s->count > 1)
+    {
+      guint newest = (s->head + CW_SPEED_SAMPLES - 1) % CW_SPEED_SAMPLES;
+      gint64 span = s->t[newest] - s->first_t;
+      if (span >= 3 * G_USEC_PER_SEC && s->bytes[newest] > s->first_bytes)
+        rate = (double) (s->bytes[newest] - s->first_bytes) * G_USEC_PER_SEC / (double) span;
+    }
+  if (rate < 1)
     return -1;
-  return (gint64) ((double) remaining / s->smoothed + 0.5);
+  return (gint64) ((double) remaining / rate + 0.5);
 }
 
 /* ---- Drives ------------------------------------------------------------------------------------------------- */

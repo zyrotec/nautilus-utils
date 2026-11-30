@@ -152,6 +152,17 @@ test_speed (void)
   g_assert_cmpfloat_with_epsilon (cw_speed_rate (&s, 2 * G_USEC_PER_SEC), 1e7, 1e3);
   g_assert_cmpfloat (s.smoothed, <, 3e7);
 
+  /* A stall (a slow destination catching up): the recent speed drops to 0, the time left stays sensible — it uses
+   * the average since the (re)start: 1 GB in 10 s, then 5 s without progress → 1 GB / 15 s ≈ 66.7 MB/s. */
+  cw_speed_reset (&s);
+  for (int i = 0; i <= 40; i++)
+    cw_speed_add (&s, t0 + i * 250000, (guint64) i * 25000000);
+  for (int i = 1; i <= 20; i++)
+    cw_speed_add (&s, t0 + (40 + i) * 250000, 1000000000 + (guint64) i); /* a byte now and then */
+  g_assert_cmpfloat (cw_speed_rate (&s, 2 * G_USEC_PER_SEC), <, 10);
+  g_assert_cmpint (cw_speed_eta (&s, 1000000000), >=, 14);
+  g_assert_cmpint (cw_speed_eta (&s, 1000000000), <=, 16);
+
   /* Samples closer than 250 ms give no rate */
   cw_speed_reset (&s);
   cw_speed_add (&s, 1000, 0);

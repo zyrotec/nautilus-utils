@@ -75,8 +75,10 @@ typedef struct
   guint64 bytes[CW_SPEED_SAMPLES]; /* total bytes done at t */
   guint   head;                    /* next slot */
   guint   count;
-  double  smoothed;                /* bytes/s, exponential average used for the time left */
+  double  smoothed;                /* bytes/s, exponential average (recent speed) */
   gint64  smoothed_t;              /* when @smoothed was last updated, or 0 */
+  gint64  first_t;                 /* the first sample since the last reset (for the average behind the time left) */
+  guint64 first_bytes;
 } CwSpeed;
 
 void   cw_speed_reset (CwSpeed *s);
@@ -87,7 +89,8 @@ void   cw_speed_add   (CwSpeed *s,
 /* Bytes per second over the last @window_us (0 until two samples span ≥ 250 ms). */
 double cw_speed_rate  (const CwSpeed *s,
                        gint64         window_us);
-/* Seconds left for @remaining bytes at the smoothed speed, or -1 while unknown. */
+/* Seconds left for @remaining bytes, or -1 while unknown: at the average speed since the last reset (steady through
+ * a destination's stalls) once that spans 3 s, before that at the smoothed speed. */
 gint64 cw_speed_eta   (const CwSpeed *s,
                        guint64        remaining);
 

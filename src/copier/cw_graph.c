@@ -6,7 +6,7 @@
 #include "cw_ring.h"
 #include "cw_util.h"
 
-#define GRAPH_HEIGHT 64
+#define GRAPH_HEIGHT 84 /* the ring's size (cw_ring.c RING_SIZE): side by side, the same height */
 #define GAP          6    /* between the plot and the scale, and around the "Speed" line */
 #define SMOOTH       0.35 /* exponential smoothing of the points (0..1, lower = smoother) */
 
@@ -107,7 +107,7 @@ cw_graph_snapshot (GtkWidget   *widget,
   g_autoptr (PangoLayout) l2 = small_layout (widget, t2, 0.72);
   g_autofree char *now = cw_format_speed (self->last);
   g_autofree char *speed = g_strdup_printf ("Speed: %s", now);
-  g_autoptr (PangoLayout) ls = small_layout (widget, speed, 0.78);
+  g_autoptr (PangoLayout) ls = small_layout (widget, speed, 0.7);
   int w1, h1, w2, h2, ws, hs;
   pango_layout_get_pixel_size (l1, &w1, &h1);
   pango_layout_get_pixel_size (l2, &w2, &h2);

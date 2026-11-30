@@ -1,11 +1,11 @@
 /* Copy window — one job (PLAN.md §15.4). See cw_card.h.
  *
- * Layout (one GtkBox, parts shown per mode). A single job's pause / cancel are in the window's title bar.
+ * Layout (one GtkBox, parts shown per mode):
  *   header   [icon] [title with folder links] [slim bar + %] [pause] [cancel] [chevron]   (ROW, ROW_ACTIVE)
- *   compact  bar + %, "Copying 2 items from A to B" (small), speed line, "Now copying"  (COMPACT)
- *   expanded ring | "Now copying" + graph, "Copying …", details grid, switches         (EXPANDED)
+ *   compact  bar (+ %), "Copying 2 items from A to B" (small), speed line, "Now copying" (COMPACT)
+ *   expanded "Now copying", ring | graph (same height), "Copying …", details, switches   (EXPANDED)
  *   rowline  speed line                                                                (ROW_ACTIVE)
- *   footer   separator + More details / Fewer details                                  (COMPACT, EXPANDED) */
+ *   footer   separator + More / Fewer details … [pause] [cancel]                       (COMPACT, EXPANDED) */
 #include "cw_card.h"
 
 #include <math.h>
@@ -39,6 +39,8 @@ struct _CwCard
   GtkWidget *v_name, *v_size, *v_progress, *v_left, *v_src, *v_dst, *v_free, *v_verify;
   GtkWidget *rowline;
   GtkWidget *footer, *more, *more_icon, *more_label, *verify_box, *verify, *eject_box, *eject;
+  GtkWidget *fpause, *fcancel; /* a single job's Pause / Cancel, right in the More details row */
+  gboolean   show_percent;
   GtkWidget *failures;
 };
 
@@ -382,8 +384,11 @@ switch_box (const char  *icon,
   *sw = gtk_switch_new ();
   gtk_widget_set_valign (*sw, GTK_ALIGN_CENTER);
   gtk_accessible_update_relation (GTK_ACCESSIBLE (*sw), GTK_ACCESSIBLE_RELATION_LABELLED_BY, l, NULL, -1);
+  GtkWidget *spacer = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_widget_set_hexpand (spacer, TRUE);
   gtk_box_append (GTK_BOX (box), img);
   gtk_box_append (GTK_BOX (box), l);
+  gtk_box_append (GTK_BOX (box), spacer); /* the switch at the right edge */
   gtk_box_append (GTK_BOX (box), *sw);
   return box;
 }
@@ -476,12 +481,11 @@ build (CwCard *self)
 
   /* Expanded body */
   self->expanded = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkWidget *top = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 16);
+  GtkWidget *top = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
   gtk_widget_add_css_class (top, "cw-top");
   self->ring = cw_ring_new ();
   gtk_widget_set_valign (self->ring, GTK_ALIGN_CENTER);
-  GtkWidget *right = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
-  gtk_widget_set_hexpand (right, TRUE);
+  GtkWidget *right = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 14); /* ring | graph, the same height */
   GtkWidget *nowrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   self->now2_key = dim_label ("Now copying:");
   gtk_box_append (GTK_BOX (nowrow), self->now2_key);
@@ -491,9 +495,10 @@ build (CwCard *self)
   gtk_box_append (GTK_BOX (nowrow), self->now2);
   gtk_box_append (GTK_BOX (nowrow), self->items2);
   self->graph = cw_graph_new ();
-  gtk_box_append (GTK_BOX (right), nowrow);
+  gtk_widget_set_hexpand (self->graph, TRUE);
+  gtk_box_append (GTK_BOX (right), self->ring);
   gtk_box_append (GTK_BOX (right), self->graph);
-  gtk_box_append (GTK_BOX (top), self->ring);
+  gtk_box_append (GTK_BOX (top), nowrow);
   gtk_box_append (GTK_BOX (top), right);
   gtk_box_append (GTK_BOX (self->expanded), top);
   self->subtitle2 = subtitle_label ();
@@ -519,7 +524,7 @@ build (CwCard *self)
                                                "with the original (CRC32) before it gets its name.");
   gtk_box_append (GTK_BOX (self->expanded), grid);
   /* The switches: a row of their own (next to Fewer details they don't fit the window's width) */
-  self->options = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 18);
+  self->options = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
   gtk_widget_add_css_class (self->options, "cw-options");
   self->verify_box = switch_box ("security-high-symbolic", "Verify after copy", &self->verify);
   self->eject_box = switch_box ("media-eject-symbolic", "Eject when finished", &self->eject);
@@ -541,7 +546,7 @@ build (CwCard *self)
   /* Footer */
   self->footer = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_append (GTK_BOX (self->footer), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
-  GtkWidget *fbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 18);
+  GtkWidget *fbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
   gtk_widget_add_css_class (fbox, "cw-foot");
   self->more = gtk_button_new ();
   gtk_widget_add_css_class (self->more, "flat");
@@ -553,7 +558,16 @@ build (CwCard *self)
   gtk_box_append (GTK_BOX (mb), self->more_label);
   gtk_button_set_child (GTK_BUTTON (self->more), mb);
   g_signal_connect_swapped (self->more, "clicked", G_CALLBACK (on_more), self);
+  GtkWidget *fspacer = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_widget_set_hexpand (fspacer, TRUE);
+  self->fpause = icon_button ("media-playback-pause-symbolic", "Pause");
+  self->fcancel = icon_button ("window-close-symbolic", "Cancel");
+  g_signal_connect_swapped (self->fpause, "clicked", G_CALLBACK (on_pause), self);
+  g_signal_connect_swapped (self->fcancel, "clicked", G_CALLBACK (on_cancel), self);
   gtk_box_append (GTK_BOX (fbox), self->more);
+  gtk_box_append (GTK_BOX (fbox), fspacer);
+  gtk_box_append (GTK_BOX (fbox), self->fpause);
+  gtk_box_append (GTK_BOX (fbox), self->fcancel);
   gtk_box_append (GTK_BOX (self->footer), fbox);
   gtk_box_append (GTK_BOX (box), self->footer);
 }
@@ -602,6 +616,7 @@ static void
 cw_card_init (CwCard *self)
 {
   self->cancellable = g_cancellable_new ();
+  self->show_percent = TRUE;
   build (self);
 }
 
@@ -698,7 +713,10 @@ cw_card_tick (CwCard  *self,
   g_autofree char *pct = g_strdup_printf ("%d%%", (int) floor (f * 100));
   gboolean waiting = p.phase == CW_PHASE_WAITING || p.phase == CW_PHASE_SCANNING;
   gtk_label_set_text (GTK_LABEL (self->percent), pct);
-  gtk_label_set_text (GTK_LABEL (self->row_percent), p.phase == CW_PHASE_WAITING ? "Waiting" : p.phase == CW_PHASE_SCANNING ? "" : pct);
+  gtk_widget_set_visible (self->percent, self->show_percent);
+  gtk_label_set_text (GTK_LABEL (self->row_percent), p.phase == CW_PHASE_WAITING ? "Waiting"
+                                                     : p.phase == CW_PHASE_SCANNING || !self->show_percent ? ""
+                                                                                                          : pct);
 
   g_autofree char *speed = cw_format_speed (p.speed);
   g_autofree char *eta = cw_format_eta (p.eta);
@@ -773,6 +791,8 @@ cw_card_tick (CwCard  *self,
   if (self->done)
     {
       gtk_widget_set_visible (self->pause, FALSE);
+      gtk_widget_set_visible (self->fpause, FALSE);
+      gtk_widget_set_visible (self->fcancel, FALSE);
       gtk_widget_set_visible (self->cancel, TRUE);
       gtk_widget_set_tooltip_text (self->cancel, "Close");
       gtk_widget_set_visible (self->failures, p.n_failed > 0);
@@ -788,6 +808,20 @@ cw_card_tick (CwCard  *self,
       gtk_accessible_update_property (GTK_ACCESSIBLE (self->pause), GTK_ACCESSIBLE_PROPERTY_LABEL,
                                       p.paused ? "Resume" : "Pause", -1);
       gtk_widget_set_sensitive (self->pause, !waiting);
+      gtk_button_set_icon_name (GTK_BUTTON (self->fpause),
+                                p.paused ? "media-playback-start-symbolic" : "media-playback-pause-symbolic");
+      gtk_widget_set_tooltip_text (self->fpause, p.paused ? "Resume" : "Pause");
+      gtk_accessible_update_property (GTK_ACCESSIBLE (self->fpause), GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                      p.paused ? "Resume" : "Pause", -1);
+      gtk_widget_set_sensitive (self->fpause, !waiting);
     }
   cw_progress_clear (&p);
+}
+
+void
+cw_card_set_show_percent (CwCard  *self,
+                          gboolean show)
+{
+  self->show_percent = show;
+  cw_card_tick (self, FALSE);
 }
