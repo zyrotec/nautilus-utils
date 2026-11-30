@@ -81,7 +81,8 @@ typedef struct
   guint   items_done, items_total; /* files (and whole moved items); folders don't count */
   guint   n_failed, n_skipped;
   double  fraction;                /* 0..1 */
-  double  speed;                   /* bytes/s, recent */
+  double  speed;                   /* bytes/s, over the last 5 s */
+  double  speed_smooth;            /* bytes/s, over the last 10 s (the graph) */
   gint64  eta;                     /* seconds left, -1 while unknown */
   char   *current_name;            /* owned, may be NULL: the item being copied now */
   guint64 current_done, current_size;

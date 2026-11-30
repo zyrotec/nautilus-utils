@@ -389,12 +389,13 @@ cw_job_get_progress (CwJob      *job,
   if (moving && !job->paused)
     {
       cw_speed_add (&job->speed, now, job->bytes_done);
-      out->speed = cw_speed_rate (&job->speed, 3 * G_USEC_PER_SEC);
+      out->speed = cw_speed_rate (&job->speed, 5 * G_USEC_PER_SEC);
+      out->speed_smooth = cw_speed_rate (&job->speed, 10 * G_USEC_PER_SEC);
       out->eta = cw_speed_eta (&job->speed, job->bytes_total - MIN (job->bytes_done, job->bytes_total));
     }
   else
     {
-      out->speed = 0;
+      out->speed = out->speed_smooth = 0;
       out->eta = job->phase == CW_PHASE_DONE ? 0 : -1;
     }
   g_mutex_unlock (&job->lock);

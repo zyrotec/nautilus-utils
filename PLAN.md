@@ -2753,3 +2753,17 @@ bar. Done:
   what reaches the destination (USB sticks too); a destination's stalls no longer swing the time left, which now
   uses the average speed since the last (re)start once that spans 3 s (test: 1 GB in 10 s, then a 5 s stall → 15 s
   for the next GB, not "∞").
+
+### 15.15 Owner's third review (2026-11-30)
+
+Owner (image: the expanded graph at 99 % while copying to the network share — empty up to ~55 %, then a flat line
+with spikes; "Speed: 0 bytes/s"): why does the graph look like this; the Pause / Cancel buttons are round (not asked
+for); the compact view's text all one size. Decisions (owner): **all three compact lines small** (GNOME's caption
+size), **a 0 line from the start** when copying begins part-way. Done:
+
+- The empty first half: copying began at ~55 % (items already at the destination skipped, which takes no time and
+  gives no speed) — the graph now starts with a 0 line from the left edge to there.
+- The spikes: progress to a slow share arrives in bursts and the speed was measured over 3 s. The text now uses the
+  last 5 s, the graph the last 10 s (new `CwProgress.speed_smooth`) and smooths more (0.2); speed samples are kept on a
+  200 ms grid (128 of them, the window and the cards both ask every tick).
+- Buttons: the `circular` style is gone (plain flat buttons, as Files' own).

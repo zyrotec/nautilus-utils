@@ -26,7 +26,7 @@ static const char *style_sheet =
   /* Small text only at GNOME's caption size: other fractions of the owner's font (Adwaita Sans, slight hinting)
    * flatten the tops of "1" and "l" (§15.14) */
   ".cw-barline { margin-bottom: 2px; }"
-  ".cw-subtitle { font-size: 0.82em; }"
+  ".cw-subtitle, .cw-small { font-size: 0.82em; }" /* the compact view's three lines, one size */
   ".cw-top { padding: 4px 18px 6px 18px; }"
   ".cw-subtitle-expanded { padding: 2px 18px 12px 18px; }"
   "progressbar.cw-bar > trough, progressbar.cw-bar > trough > progress { min-height: 6px; border-radius: 99px; }"
@@ -39,7 +39,7 @@ static const char *style_sheet =
   ".cw-details label { padding: 2px 0; }"
   ".cw-options { padding: 8px 18px; }"
   ".cw-foot { padding: 6px; }"
-  ".cw-foot button.circular { min-width: 34px; min-height: 34px; }"
+
   ".cw-more { padding: 6px 12px; font-weight: normal; }"
   "cw-ring .cw-ring-percent { font-size: 1.45em; font-weight: 500; }"
   "cw-ring .cw-ring-caption { font-size: 0.75em; }"

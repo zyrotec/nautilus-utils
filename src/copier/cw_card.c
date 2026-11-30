@@ -306,7 +306,6 @@ icon_button (const char *icon,
 {
   GtkWidget *b = gtk_button_new_from_icon_name (icon);
   gtk_widget_add_css_class (b, "flat");
-  gtk_widget_add_css_class (b, "circular");
   gtk_widget_set_valign (b, GTK_ALIGN_CENTER);
   gtk_widget_set_tooltip_text (b, tooltip);
   gtk_accessible_update_property (GTK_ACCESSIBLE (b), GTK_ACCESSIBLE_PROPERTY_LABEL, tooltip, -1);
@@ -461,10 +460,12 @@ build (CwCard *self)
   gtk_widget_add_css_class (barline, "cw-barline");
   self->subtitle = subtitle_label ();
   self->stats = dim_label ("Preparing…");
+  gtk_widget_add_css_class (self->stats, "cw-small");
   gtk_label_set_ellipsize (GTK_LABEL (self->stats), PANGO_ELLIPSIZE_END);
   gtk_label_set_max_width_chars (GTK_LABEL (self->stats), 30);
   GtkWidget *nowline = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   self->now = value_label ();
+  gtk_widget_add_css_class (self->now, "cw-small");
   gtk_box_append (GTK_BOX (nowline), self->now);
   self->failures = gtk_button_new_with_label ("Show Problems");
   gtk_widget_add_css_class (self->failures, "pill");
@@ -785,7 +786,7 @@ cw_card_tick (CwCard  *self,
   gtk_label_set_text (GTK_LABEL (self->v_verify), cw_job_get_verify (self->job) ? "On (CRC32)" : "Off");
 
   if (sample && !self->done && !waiting)
-    cw_graph_push (CW_GRAPH (self->graph), f, p.paused ? 0 : p.speed);
+    cw_graph_push (CW_GRAPH (self->graph), f, p.paused ? 0 : p.speed_smooth);
 
   /* Finished: no pause; the cancel button dismisses; problems can be listed */
   if (self->done)

@@ -8,7 +8,7 @@
 
 #define GRAPH_HEIGHT 84 /* the ring's size (cw_ring.c RING_SIZE): side by side, the same height */
 #define GAP          6    /* between the plot and the scale, and around the "Speed" line */
-#define SMOOTH       0.35 /* exponential smoothing of the points (0..1, lower = smoother) */
+#define SMOOTH       0.2  /* exponential smoothing of the points (0..1, lower = smoother) */
 
 typedef struct
 {
@@ -240,6 +240,12 @@ cw_graph_push (CwGraph *self,
   speed = MAX (speed, 0);
   fraction = CLAMP (fraction, 0, 1);
   self->last = speed;
+  if (self->n == 0 && fraction > 0.001)
+    {
+      /* Copying began part-way (e.g. items already there were skipped): a 0 line from the start up to here */
+      self->points[self->n++] = (Point) { 0, 0 };
+      self->points[self->n++] = (Point) { fraction, 0 };
+    }
   if (self->n > 0)
     {
       fraction = MAX (fraction, self->points[self->n - 1].x);

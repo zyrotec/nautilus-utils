@@ -240,6 +240,8 @@ cw_speed_add (CwSpeed *s,
       guint last = slot (s, 0);
       if (bytes_done < s->bytes[last] || now_us <= s->t[last])
         return;
+      if (now_us - s->t[last] < G_USEC_PER_SEC / 5) /* asked more often (window and cards): keep a 200 ms grid */
+        return;
     }
   if (s->count == 0)
     {

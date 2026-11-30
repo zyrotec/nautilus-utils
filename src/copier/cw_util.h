@@ -66,7 +66,7 @@ char  *cw_format_scale (double bytes_per_second);
 
 /* ---- Speed and time left ------------------------------------------------------------------------------------ */
 
-#define CW_SPEED_SAMPLES 64
+#define CW_SPEED_SAMPLES 128 /* at most one per 200 ms (cw_speed_add): over 25 s */
 
 /* Recent (time, bytes done) samples. Plain value type: no allocation, zero-initialise or cw_speed_reset(). */
 typedef struct
