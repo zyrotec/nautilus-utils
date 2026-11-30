@@ -328,11 +328,13 @@ window of their own instead of Files' progress popover. The menu entries and sho
 
 ![The copy window](docs/screenshots/copy-dialog-compact.png)
 
-- **Compact by default:** *Copying 2 items from Videos to Backup* (the folder names open the folder), one progress
-  bar, speed, time left and *1 of 2 items*, the file being copied now, **Pause** and **Cancel**.
+- **Compact by default**, as wide as Windows 11's copy dialog: the title bar shows the progress (*17% complete*, or
+  the time left — a setting) with **Pause** and **Cancel** next to the window buttons; under it one progress bar,
+  *Copying 2 items from Videos to Backup* (the folder names open the folder), speed, time left and *1 of 2 items*,
+  and the file being copied now.
 - **More details:** a progress ring, the speed over the whole copy, the file's size, the free space at the
-  destination, and switches for **Verify after copy** and, on USB drives and other removable drives, **Safe eject
-  when finished**.
+  destination, and switches for **Verify after copy** and, on USB drives and other removable drives, **Eject when
+  finished**.
 - **Several copies** show as rows in the same window. Copies that use the same drive run one after another (a
   hard disk isn't made to jump between them); the others run at the same time.
 - **When an item already exists:** Replace, Skip or Keep Both (*name (2)*), Merge for folders, with both items'
@@ -392,7 +394,7 @@ press **Apply**; closing the window without Apply discards them.
 | 🎨 **Folder Icons** | Icons by folder name (on/off) and the rules: folder name, icon (Choose Icon…), remove; add a rule with **+**. Invalid or duplicate names are marked red. |
 | 🌿 **Git** | On/off; status bar; history graph or plain list in the details pane; commit details on hover; status emblems; the status bar's border and colour; the IDE for *Open in IDE*. |
 | ⬆️ **Navigation** | Up and Refresh buttons (on/off). |
-| 📄 **Copy Dialog** | The copy window (on/off, off by default); verify after copy, start with More details, and what to do when an item already exists (ask, replace, skip, keep both). |
+| 📄 **Copy Dialog** | The copy window (on/off, off by default); verify after copy, start with More details, the window title (percentage complete or time remaining), and what to do when an item already exists (ask, replace, skip, keep both). |
 | 📋 **Details Pane** | On/off; position (right or bottom); border, margin, padding, corner radius; line under the header bar; custom background colour; icon size (16–256 px in steps of 16), pictures in a box of their shape or a fixed box, icon next to the name, centred name, preview box corner radius and margin; blurred background behind pictures; several selected: copy the folder previews' look, spacing, depth effect, shadow, rotation, bottom fade, card behind icons; for pictures, videos and PDFs: squares the size of icons, keep aspect ratio, border (colour, width), corner radius. Whether the pane is shown, its width and its height are kept as you leave them. |
 
 The settings are stored with GSettings (schema `io.github.zyrotec.NautilusUtils`; inspect them with

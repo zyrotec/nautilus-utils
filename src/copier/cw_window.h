@@ -14,6 +14,16 @@ G_DECLARE_FINAL_TYPE (CwWindow, cw_window, CW, WINDOW, AdwApplicationWindow)
 /* @expanded: a single job starts with More details open. */
 CwWindow *cw_window_new     (GtkApplication *app,
                              gboolean        expanded);
+typedef enum
+{
+  CW_TITLE_PERCENT, /* "8% complete" (copy-dialog-title 'percent') */
+  CW_TITLE_TIME,    /* "1 h 56 min left" ('time') */
+} CwTitleMode;
+
+/* What the title bar shows (and the shell, in Alt+Tab and the overview). */
+void      cw_window_set_title_mode (CwWindow   *window,
+                                    CwTitleMode mode);
+
 /* Adds a card for @job and queues it (starts it when its drives are free). */
 void      cw_window_add_job (CwWindow       *window,
                              CwJob          *job);

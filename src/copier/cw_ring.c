@@ -4,8 +4,8 @@
 #include <adwaita.h>
 #include <math.h>
 
-#define RING_SIZE  124
-#define RING_WIDTH 9.0
+#define RING_SIZE  84
+#define RING_WIDTH 6.5
 
 struct _CwRing
 {

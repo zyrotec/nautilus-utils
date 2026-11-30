@@ -8,6 +8,11 @@
     <value nick="skip" value="2"/>
     <value nick="keep-both" value="3"/>
   </enum>
+  <!-- Copy dialog: what the copy window's title shows. -->
+  <enum id="io.github.zyrotec.NautilusUtils.CopyTitle">
+    <value nick="percent" value="0"/>
+    <value nick="time" value="1"/>
+  </enum>
 
   <enum id="io.github.zyrotec.NautilusUtils.BarColourMode">
     <value nick="accent" value="0"/>
@@ -519,6 +524,11 @@
     <key name="copy-dialog-conflict" enum="io.github.zyrotec.NautilusUtils.CopyConflict">
       <default>'ask'</default>
       <summary>When an item with the same name exists at the destination</summary>
+    </key>
+
+    <key name="copy-dialog-title" enum="io.github.zyrotec.NautilusUtils.CopyTitle">
+      <default>'percent'</default>
+      <summary>The copy window's title: the percentage done or the time left</summary>
     </key>
 
     <key name="folder-views-defaults-captured" type="b">

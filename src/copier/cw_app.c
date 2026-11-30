@@ -19,23 +19,28 @@
 #define SCHEMA_ID "io.github.zyrotec.NautilusUtils"
 
 static const char *style_sheet =
-  ".cw-head { padding: 14px 12px 6px 18px; }"
-  ".cw-row .cw-head { padding: 9px 10px 9px 18px; }"
+  ".cw-head { padding: 9px 10px 9px 18px; }"
   ".cw-icon { -gtk-icon-size: 18px; opacity: 0.85; }"
-  ".cw-title { font-size: 1.07em; }"
   ".cw-body { padding: 4px 18px 14px 18px; }"
-  ".cw-body > label.dim-label, .cw-body .dim-label { font-size: 0.95em; }"
-  ".cw-barline { margin-bottom: 4px; }"
+  ".cw-body label { padding: 1px 0; }"
+  ".cw-body .dim-label { font-size: 0.92em; }"
+  ".cw-barline { margin-bottom: 2px; }"
+  ".cw-subtitle { font-size: 0.88em; }"
+  ".cw-top { padding: 4px 18px 6px 18px; }"
+  ".cw-subtitle-expanded { padding: 2px 18px 12px 18px; }"
   "progressbar.cw-bar > trough, progressbar.cw-bar > trough > progress { min-height: 6px; border-radius: 99px; }"
   "progressbar.cw-row-bar > trough, progressbar.cw-row-bar > trough > progress { min-height: 4px; }"
+  "progressbar.cw-row-bar > trough { min-width: 70px; }"
+  "progressbar.cw-bar > trough { min-width: 60px; }"
   ".cw-percent { margin-left: 2px; }"
   ".cw-rowline { padding: 0 18px 11px 46px; font-size: 0.92em; }"
-  ".cw-details { padding: 12px 18px 12px 18px; font-size: 0.92em; }"
-  ".cw-details .cw-key { margin-right: 4px; }"
-  ".cw-foot { padding: 6px 14px 6px 10px; font-size: 0.95em; }"
-  ".cw-more { padding: 4px 10px; font-weight: normal; }"
-  "cw-ring .cw-ring-percent { font-size: 2.15em; font-weight: 500; }"
-  "cw-ring .cw-ring-caption { font-size: 0.9em; }"
+  ".cw-details { padding: 10px 18px; font-size: 0.88em; }"
+  ".cw-details label { padding: 2px 0; }"
+  ".cw-options { padding: 8px 18px; font-size: 0.92em; }"
+  ".cw-foot { padding: 6px; }"
+  ".cw-more { padding: 6px 12px; font-weight: normal; }"
+  "cw-ring .cw-ring-percent { font-size: 1.45em; font-weight: 500; }"
+  "cw-ring .cw-ring-caption { font-size: 0.75em; }"
   ".cw-list > .cw-card + .cw-card { border-top: 1px solid alpha(currentColor, 0.12); }"
   ".cw-tag { background: alpha(@accent_bg_color, 0.15); color: @accent_color; border-radius: 99px; padding: 0 8px;"
   "  font-size: 0.85em; font-weight: bold; }"
@@ -46,6 +51,7 @@ typedef struct
 {
   GSettings *settings; /* owned, may be NULL (schema not installed) */
   CwWindow  *window;   /* borrowed (the application holds it), NULL while none */
+  gboolean   has_title; /* the installed schema has copy-dialog-title (an older one doesn't) */
   gboolean   shot_armed;
 } App;
 
@@ -58,6 +64,27 @@ on_window_destroy (GtkWidget *w,
   (void) w;
   (void) data;
   app_state.window = NULL;
+}
+
+static CwTitleMode
+setting_title (void)
+{
+  if (app_state.settings == NULL || !app_state.has_title)
+    return CW_TITLE_PERCENT;
+  g_autofree char *nick = g_settings_get_string (app_state.settings, "copy-dialog-title");
+  return g_strcmp0 (nick, "time") == 0 ? CW_TITLE_TIME : CW_TITLE_PERCENT;
+}
+
+static void
+on_title_setting (GSettings  *settings,
+                  const char *key,
+                  gpointer    data)
+{
+  (void) settings;
+  (void) key;
+  (void) data;
+  if (app_state.window != NULL)
+    cw_window_set_title_mode (app_state.window, setting_title ());
 }
 
 static gboolean
@@ -121,6 +148,7 @@ add_job (GApplication *gapp,
     {
       app_state.window = cw_window_new (GTK_APPLICATION (gapp), details || setting_bool ("copy-dialog-expanded"));
       g_signal_connect (app_state.window, "destroy", G_CALLBACK (on_window_destroy), NULL);
+      cw_window_set_title_mode (app_state.window, setting_title ());
     }
   g_autoptr (CwJob) job = cw_job_new (op, dest, sources, n);
   cw_job_set_verify (job, verify || setting_bool ("copy-dialog-verify"));
@@ -236,6 +264,9 @@ on_startup (GApplication *gapp)
   g_autoptr (GSettingsSchema) schema = src != NULL ? g_settings_schema_source_lookup (src, SCHEMA_ID, TRUE) : NULL;
   if (schema != NULL && g_settings_schema_has_key (schema, "copy-dialog-verify"))
     app_state.settings = g_settings_new (SCHEMA_ID);
+  app_state.has_title = app_state.settings != NULL && g_settings_schema_has_key (schema, "copy-dialog-title");
+  if (app_state.has_title)
+    g_signal_connect (app_state.settings, "changed::copy-dialog-title", G_CALLBACK (on_title_setting), NULL);
   const char *throttle = g_getenv ("NU_CW_THROTTLE");
   if (throttle != NULL)
     cw_job_test_throttle = g_ascii_strtod (throttle, NULL) * 1e6;

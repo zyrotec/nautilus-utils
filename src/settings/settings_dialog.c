@@ -25,6 +25,7 @@ static const char *const position_nicks[] = { "top", "centre", "bottom", NULL };
 static const char *const pane_position_nicks[] = { "right", "bottom", NULL };
 static const char *const media_fit_nicks[] = { "shape", "box", NULL };
 static const char *const copy_conflict_nicks[] = { "ask", "replace", "skip", "keep-both", NULL };
+static const char *const copy_title_nicks[] = { "percent", "time", NULL };
 
 /* ---- GSettings ↔ property mappings (all return TRUE when @value was set) ------------------------------ */
 
@@ -954,6 +955,10 @@ copy_dialog_page (GSettings *settings)
   adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
                              switch_row (settings, "copy-dialog-expanded", "Show More Details",
                                          "Open the window with the progress ring, speed graph and details"));
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
+                             enum_row (settings, "copy-dialog-title", "Window Title",
+                                       (const char *[]) { "Percentage Complete", "Time Remaining", NULL },
+                                       copy_title_nicks));
   adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
                              enum_row (settings, "copy-dialog-conflict", "When an Item Already Exists",
                                        (const char *[]) { "Ask", "Replace", "Skip", "Keep Both", NULL },

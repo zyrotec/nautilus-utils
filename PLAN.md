@@ -2703,3 +2703,28 @@ the switch, the defaults, and a line explaining that drag and drop still uses Fi
 - **Final:** `check-safety.sh` all PASS (strict, analyzer, scan-build, ASan, valgrind, coverage; re-run of the first
   four after the last changes); full ASan smoke (`--auto 60 ~/Pictures`): PASS, copy dialog 4 checks / 3 pastes by
   the copy process, no sanitizer block of ours in Files or the copy processes.
+
+### 15.13 Owner's review of the look (2026-11-30)
+
+Owner, on the expanded window copying to a network share (image): equal padding around *More details*; text cut off
+at the top in More details; a title bar with Pause and Cancel next to the minimize button; the title = the time left
+or the percentage (a setting); *Copying N items from A to B* below the progress bar, smaller; **as wide as Windows
+11's copy dialog**; a smaller ring; the graph cut off; a smoother graph. Done:
+
+- `AdwHeaderBar` (flat) with Pause / Resume (all jobs) and Cancel (one job: at once; several: Stop All?) packed at the
+  end, i.e. next to the window buttons. The window title is the progress of all jobs: "17% complete" or "18 sec
+  left" (new key `copy-dialog-title`, enum percent | time, default percent; settings row *Window Title*; the copy
+  process follows changes live and ignores an older schema without the key), "Paused • 17%", "Preparing…", "Done".
+  A single job's card no longer has a header row; the queue's rows keep their own buttons.
+- Width **460 px** in every view (Windows 11's dialog): every label that shortens itself also caps its natural
+  width (`max-width-chars`) — a long file name had made the window ~970 px wide — and Adwaita's 150 px minimum of
+  progress bars is lowered for the queue's slim bars. Details keys shortened (Items, Time left, From, To, Verify);
+  the switches have their own row under the details.
+- Ring 84 px (was 124). Footer padding 6 px all round (*More details* button 6 / 12 px). Labels in the body and the
+  details get 1–2 px vertical padding (the owner's font lost the top of its glyphs).
+- Graph: the scale's gutter is measured from its labels (they overflowed into the plot), "Speed: …" sits above the
+  plot's top line, no "0" label; points smoothed (exponential, 0.35) and drawn as a Catmull-Rom curve; no new point
+  while the progress doesn't move.
+- The jagged "0 bytes/s" graph came from GIO's copy to the network share reporting progress only now and then: our
+  own copy loop is now used whenever *one* side is local (only remote → remote stays GIO's, for server-side copies);
+  the speed is measured over 3 s.

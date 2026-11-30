@@ -388,7 +388,7 @@ cw_job_get_progress (CwJob      *job,
   if (moving && !job->paused)
     {
       cw_speed_add (&job->speed, now, job->bytes_done);
-      out->speed = cw_speed_rate (&job->speed, 2 * G_USEC_PER_SEC);
+      out->speed = cw_speed_rate (&job->speed, 3 * G_USEC_PER_SEC);
       out->eta = cw_speed_eta (&job->speed, job->bytes_total - MIN (job->bytes_done, job->bytes_total));
     }
   else
@@ -917,9 +917,10 @@ copy_file (CwJob   *job,
     temp = g_object_ref (target);
   gboolean direct = g_file_equal (temp, target);
 
-  /* Our own loop for regular files between local folders (progress, pause, verification) and whenever verifying;
-   * otherwise (links, special files, phones, network shares) GIO's copy, which may copy on the server. */
-  gboolean own = n->type == G_FILE_TYPE_REGULAR && (verify || (g_file_is_native (n->src) && native));
+  /* Our own loop for regular files whenever one side is local or we verify (steady progress, pause, verification:
+   * GIO's copy to a network share or phone reports progress only now and then); GIO's copy for links, special files
+   * and between two remote places (it may copy on the server). */
+  gboolean own = n->type == G_FILE_TYPE_REGULAR && (verify || g_file_is_native (n->src) || native);
   gboolean ok;
   if (own)
     {

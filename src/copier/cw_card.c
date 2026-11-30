@@ -1,11 +1,11 @@
 /* Copy window — one job (PLAN.md §15.4). See cw_card.h.
  *
- * Layout (one GtkBox, parts shown per mode):
- *   header   [icon] [title with folder links] [row: slim bar + %] [pause] [cancel] [row: chevron]
- *   compact  bar + %, speed line, "Now copying"            (COMPACT)
- *   expanded ring | "Now copying" + graph, details grid      (EXPANDED)
- *   rowline  speed line                                     (ROW_ACTIVE)
- *   footer   separator + More details / Fewer details + switches (COMPACT, EXPANDED) */
+ * Layout (one GtkBox, parts shown per mode). A single job's pause / cancel are in the window's title bar.
+ *   header   [icon] [title with folder links] [slim bar + %] [pause] [cancel] [chevron]   (ROW, ROW_ACTIVE)
+ *   compact  bar + %, "Copying 2 items from A to B" (small), speed line, "Now copying"  (COMPACT)
+ *   expanded ring | "Now copying" + graph, "Copying …", details grid, switches         (EXPANDED)
+ *   rowline  speed line                                                                (ROW_ACTIVE)
+ *   footer   separator + More details / Fewer details                                  (COMPACT, EXPANDED) */
 #include "cw_card.h"
 
 #include <math.h>
@@ -34,8 +34,8 @@ struct _CwCard
 
   /* Widgets: all children of the box, owned by it */
   GtkWidget *icon, *title, *row_bar, *row_percent, *pause, *cancel, *chevron;
-  GtkWidget *compact, *bar, *percent, *stats, *now;
-  GtkWidget *expanded, *ring, *now2, *items2, *graph;
+  GtkWidget *compact, *bar, *percent, *subtitle, *stats, *now;
+  GtkWidget *expanded, *ring, *now2_key, *now2, *items2, *graph, *subtitle2, *options;
   GtkWidget *v_name, *v_size, *v_progress, *v_left, *v_src, *v_dst, *v_free, *v_verify;
   GtkWidget *rowline;
   GtkWidget *footer, *more, *more_icon, *more_label, *verify_box, *verify, *eject_box, *eject;
@@ -85,6 +85,8 @@ update_title (CwCard *self)
   else
     markup = g_strdup_printf ("%s %s to %s", verb (self, self->done), items, dst);
   gtk_label_set_markup (GTK_LABEL (self->title), markup);
+  gtk_label_set_markup (GTK_LABEL (self->subtitle), markup);
+  gtk_label_set_markup (GTK_LABEL (self->subtitle2), markup);
   g_autofree char *plain = src != NULL ? g_strdup_printf ("%s %s from %s to %s", verb (self, self->done), items,
                                                           self->src_name, self->dst_name)
                                        : g_strdup_printf ("%s %s to %s", verb (self, self->done), items,
@@ -324,7 +326,8 @@ value_label (void)
   GtkWidget *l = gtk_label_new ("");
   gtk_label_set_xalign (GTK_LABEL (l), 0);
   gtk_label_set_ellipsize (GTK_LABEL (l), PANGO_ELLIPSIZE_MIDDLE);
-  gtk_label_set_width_chars (GTK_LABEL (l), 10);
+  gtk_label_set_width_chars (GTK_LABEL (l), 6);
+  gtk_label_set_max_width_chars (GTK_LABEL (l), 14); /* long names must not widen the window */
   gtk_widget_set_hexpand (l, TRUE);
   return l;
 }
@@ -385,6 +388,20 @@ switch_box (const char  *icon,
   return box;
 }
 
+/* "Copying 2 items from A to B", small, under the bar (folder names are links). */
+static GtkWidget *
+subtitle_label (void)
+{
+  GtkWidget *l = gtk_label_new ("");
+  gtk_widget_add_css_class (l, "cw-subtitle");
+  gtk_label_set_xalign (GTK_LABEL (l), 0);
+  gtk_label_set_ellipsize (GTK_LABEL (l), PANGO_ELLIPSIZE_MIDDLE);
+  gtk_label_set_width_chars (GTK_LABEL (l), 10);
+  gtk_label_set_max_width_chars (GTK_LABEL (l), 30);
+  g_signal_connect (l, "activate-link", G_CALLBACK (on_link), NULL);
+  return l;
+}
+
 static void
 build (CwCard *self)
 {
@@ -393,7 +410,7 @@ build (CwCard *self)
   gtk_widget_add_css_class (GTK_WIDGET (self), "cw-card");
 
   /* Header */
-  GtkWidget *head = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
+  GtkWidget *head = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   gtk_widget_add_css_class (head, "cw-head");
   self->icon = gtk_image_new_from_icon_name ("text-x-generic-symbolic");
   gtk_widget_add_css_class (self->icon, "cw-icon");
@@ -405,12 +422,13 @@ build (CwCard *self)
   gtk_label_set_wrap_mode (GTK_LABEL (self->title), PANGO_WRAP_WORD_CHAR);
   gtk_label_set_ellipsize (GTK_LABEL (self->title), PANGO_ELLIPSIZE_END);
   gtk_label_set_lines (GTK_LABEL (self->title), 2);
+  gtk_label_set_max_width_chars (GTK_LABEL (self->title), 20);
   gtk_widget_set_hexpand (self->title, TRUE);
   g_signal_connect (self->title, "activate-link", G_CALLBACK (on_link), NULL);
   self->row_bar = progress_bar ();
   gtk_widget_add_css_class (self->row_bar, "cw-row-bar");
   gtk_widget_set_hexpand (self->row_bar, FALSE);
-  gtk_widget_set_size_request (self->row_bar, 150, -1);
+  gtk_widget_set_size_request (self->row_bar, 80, -1);
   self->row_percent = percent_label ();
   self->pause = icon_button ("media-playback-pause-symbolic", "Pause");
   self->cancel = icon_button ("window-close-symbolic", "Cancel");
@@ -436,8 +454,10 @@ build (CwCard *self)
   gtk_box_append (GTK_BOX (barline), self->bar);
   gtk_box_append (GTK_BOX (barline), self->percent);
   gtk_widget_add_css_class (barline, "cw-barline");
+  self->subtitle = subtitle_label ();
   self->stats = dim_label ("Preparing…");
   gtk_label_set_ellipsize (GTK_LABEL (self->stats), PANGO_ELLIPSIZE_END);
+  gtk_label_set_max_width_chars (GTK_LABEL (self->stats), 30);
   GtkWidget *nowline = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   self->now = value_label ();
   gtk_box_append (GTK_BOX (nowline), self->now);
@@ -448,6 +468,7 @@ build (CwCard *self)
   gtk_widget_set_visible (self->failures, FALSE);
   g_signal_connect_swapped (self->failures, "clicked", G_CALLBACK (on_failures), self);
   gtk_box_append (GTK_BOX (self->compact), barline);
+  gtk_box_append (GTK_BOX (self->compact), self->subtitle);
   gtk_box_append (GTK_BOX (self->compact), self->stats);
   gtk_box_append (GTK_BOX (self->compact), nowline);
   gtk_box_append (GTK_BOX (self->compact), self->failures);
@@ -455,13 +476,15 @@ build (CwCard *self)
 
   /* Expanded body */
   self->expanded = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkWidget *top = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 22);
-  gtk_widget_add_css_class (top, "cw-body");
+  GtkWidget *top = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 16);
+  gtk_widget_add_css_class (top, "cw-top");
   self->ring = cw_ring_new ();
   gtk_widget_set_valign (self->ring, GTK_ALIGN_CENTER);
   GtkWidget *right = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
   gtk_widget_set_hexpand (right, TRUE);
-  GtkWidget *nowrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
+  GtkWidget *nowrow = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  self->now2_key = dim_label ("Now copying:");
+  gtk_box_append (GTK_BOX (nowrow), self->now2_key);
   self->now2 = value_label ();
   self->items2 = dim_label ("");
   gtk_widget_add_css_class (self->items2, "caption");
@@ -473,31 +496,46 @@ build (CwCard *self)
   gtk_box_append (GTK_BOX (top), self->ring);
   gtk_box_append (GTK_BOX (top), right);
   gtk_box_append (GTK_BOX (self->expanded), top);
+  self->subtitle2 = subtitle_label ();
+  gtk_widget_add_css_class (self->subtitle2, "cw-subtitle-expanded");
+  gtk_box_append (GTK_BOX (self->expanded), self->subtitle2);
   gtk_box_append (GTK_BOX (self->expanded), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
   GtkWidget *grid = gtk_grid_new ();
   gtk_widget_add_css_class (grid, "cw-details");
   gtk_grid_set_row_spacing (GTK_GRID (grid), 4);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 14);
+  gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
   gtk_grid_set_column_homogeneous (GTK_GRID (grid), FALSE);
   self->v_name = grid_row (GTK_GRID (grid), 0, 0, "Name:");
   self->v_size = grid_row (GTK_GRID (grid), 0, 1, "Size:");
-  self->v_progress = grid_row (GTK_GRID (grid), 0, 2, "Progress:");
-  self->v_left = grid_row (GTK_GRID (grid), 0, 3, "Time remaining:");
+  self->v_progress = grid_row (GTK_GRID (grid), 0, 2, "Items:");
+  self->v_left = grid_row (GTK_GRID (grid), 0, 3, "Time left:");
   GtkWidget *vsep = gtk_separator_new (GTK_ORIENTATION_VERTICAL);
   gtk_grid_attach (GTK_GRID (grid), vsep, 2, 0, 1, 4);
-  self->v_src = grid_row (GTK_GRID (grid), 3, 0, "Source:");
-  self->v_dst = grid_row (GTK_GRID (grid), 3, 1, "Destination:");
+  self->v_src = grid_row (GTK_GRID (grid), 3, 0, "From:");
+  self->v_dst = grid_row (GTK_GRID (grid), 3, 1, "To:");
   self->v_free = grid_row (GTK_GRID (grid), 3, 2, "Free space:");
-  self->v_verify = grid_row (GTK_GRID (grid), 3, 3, "Verification:");
+  self->v_verify = grid_row (GTK_GRID (grid), 3, 3, "Verify:");
   gtk_widget_set_tooltip_text (self->v_verify, "Each copied file is read back from the destination and compared "
                                                "with the original (CRC32) before it gets its name.");
   gtk_box_append (GTK_BOX (self->expanded), grid);
+  /* The switches: a row of their own (next to Fewer details they don't fit the window's width) */
+  self->options = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 18);
+  gtk_widget_add_css_class (self->options, "cw-options");
+  self->verify_box = switch_box ("security-high-symbolic", "Verify after copy", &self->verify);
+  self->eject_box = switch_box ("media-eject-symbolic", "Eject when finished", &self->eject);
+  gtk_widget_set_visible (self->eject_box, FALSE);
+  g_signal_connect_swapped (self->verify, "notify::active", G_CALLBACK (on_verify), self);
+  gtk_box_append (GTK_BOX (self->options), self->verify_box);
+  gtk_box_append (GTK_BOX (self->options), self->eject_box);
+  gtk_box_append (GTK_BOX (self->expanded), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
+  gtk_box_append (GTK_BOX (self->expanded), self->options);
   gtk_box_append (GTK_BOX (box), self->expanded);
 
   /* Queue row: speed line */
   self->rowline = dim_label ("");
   gtk_widget_add_css_class (self->rowline, "cw-rowline");
   gtk_label_set_ellipsize (GTK_LABEL (self->rowline), PANGO_ELLIPSIZE_END);
+  gtk_label_set_max_width_chars (GTK_LABEL (self->rowline), 30);
   gtk_box_append (GTK_BOX (box), self->rowline);
 
   /* Footer */
@@ -515,16 +553,7 @@ build (CwCard *self)
   gtk_box_append (GTK_BOX (mb), self->more_label);
   gtk_button_set_child (GTK_BUTTON (self->more), mb);
   g_signal_connect_swapped (self->more, "clicked", G_CALLBACK (on_more), self);
-  GtkWidget *spacer = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_hexpand (spacer, TRUE);
-  self->verify_box = switch_box ("security-high-symbolic", "Verify after copy", &self->verify);
-  self->eject_box = switch_box ("media-eject-symbolic", "Safe eject when finished", &self->eject);
-  gtk_widget_set_visible (self->eject_box, FALSE);
-  g_signal_connect_swapped (self->verify, "notify::active", G_CALLBACK (on_verify), self);
   gtk_box_append (GTK_BOX (fbox), self->more);
-  gtk_box_append (GTK_BOX (fbox), spacer);
-  gtk_box_append (GTK_BOX (fbox), self->verify_box);
-  gtk_box_append (GTK_BOX (fbox), self->eject_box);
   gtk_box_append (GTK_BOX (self->footer), fbox);
   gtk_box_append (GTK_BOX (box), self->footer);
 }
@@ -631,17 +660,17 @@ cw_card_set_mode (CwCard     *self,
 {
   self->mode = mode;
   gboolean row = mode == CW_CARD_ROW || mode == CW_CARD_ROW_ACTIVE;
+  gtk_widget_set_visible (gtk_widget_get_parent (self->title), row); /* the header row */
   gtk_widget_set_visible (self->row_bar, row);
   gtk_widget_set_visible (self->row_percent, row);
   gtk_widget_set_visible (self->chevron, row);
-  gtk_widget_set_visible (self->pause, (!row || mode == CW_CARD_ROW_ACTIVE) && !self->done);
-  gtk_widget_set_visible (self->cancel, !row || mode == CW_CARD_ROW_ACTIVE || self->done);
+  gtk_widget_set_visible (self->pause, mode == CW_CARD_ROW_ACTIVE && !self->done);
+  gtk_widget_set_visible (self->cancel, mode == CW_CARD_ROW_ACTIVE || (row && self->done));
   gtk_widget_set_visible (self->compact, mode == CW_CARD_COMPACT);
   gtk_widget_set_visible (self->expanded, mode == CW_CARD_EXPANDED);
   gtk_widget_set_visible (self->rowline, mode == CW_CARD_ROW_ACTIVE);
   gtk_widget_set_visible (self->footer, !row);
-  gtk_widget_set_visible (self->verify_box, mode == CW_CARD_EXPANDED);
-  gtk_widget_set_visible (self->eject_box, mode == CW_CARD_EXPANDED && self->dest_mount != NULL);
+  gtk_widget_set_visible (self->eject_box, self->dest_mount != NULL);
   gtk_image_set_from_icon_name (GTK_IMAGE (self->more_icon),
                                 mode == CW_CARD_EXPANDED ? "pan-up-symbolic" : "pan-down-symbolic");
   gtk_label_set_text (GTK_LABEL (self->more_label), mode == CW_CARD_EXPANDED ? "Fewer details" : "More details");
@@ -711,7 +740,9 @@ cw_card_tick (CwCard  *self,
                                                                            now_what, p.current_name)
                                                 : g_strdup ("");
   gtk_label_set_markup (GTK_LABEL (self->now), self->done ? "" : now);
-  gtk_label_set_markup (GTK_LABEL (self->now2), self->done ? "" : now);
+  gtk_label_set_text (GTK_LABEL (self->now2_key), now_what);
+  gtk_label_set_text (GTK_LABEL (self->now2), self->done || p.current_name == NULL ? "" : p.current_name);
+  gtk_widget_set_visible (self->now2_key, !self->done && p.current_name != NULL);
   gtk_widget_set_visible (self->now, !self->done && p.current_name != NULL);
   gtk_label_set_text (GTK_LABEL (self->items2), of);
 
