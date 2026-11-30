@@ -149,6 +149,7 @@ findings and the smoke test is clean.
 | 5 | Folder icons by name — every folder with a given name (e.g. `node_modules`) gets a chosen icon, as Files' own custom icon (§12) | `src/folder-icons/` | **v1 done** (2026-11-14), pending the owner's final check |
 | 6 | Details pane — a pane right of the folder view with the selected item's preview and properties (media, image, PDF), toggled from the header bar (§13) | `src/details-pane/` | **v5 merged** (PR #8, 2026-11-15) |
 | 7 | Git — status bar (branch, ↑/↓, push/pull/sync, Open in IDE), branches, Git columns, Git view in the details pane, Clone Repository… (§14) | `src/git/` | **v1 done** (2026-11-15), PR pending the owner's review |
+| 8 | Copy dialog — Files' Paste / Paste Into Folder / Copy to… / Move to… and Ctrl+V run in our own copy process with a compact Windows-11-style progress window (pause, speed, time left, details, queue, verify, safe eject) (§15) | `src/copy-dialog/`, `src/copier/` | **Phase 0 done** (2026-11-30), plan awaiting the owner's approval |
 
 Open items:
 
@@ -2446,3 +2447,152 @@ history, chips, hover card with message and stats, modified item, two items, pla
     widget).
 - **Final:** `check-safety.sh` all PASS; full ASan smoke: folder views 86 / 0 wrong, details pane 70, git 63 — PASS
   with the filter above; Git rounds under ASan twice clean after the fixes.
+
+---
+
+## 15. Feature 8 — Copy dialog
+
+Owner's request (2026-11-30): a copy dialog for Files, inspired by TrustCopy (github.com/DigitGram/trustcopy:
+verified copies, temp-name-then-rename, safe moves, conflict comparison, queue, speed graph), **its own process**,
+switched on and off in our Settings, looking like the "File copy, redesigned for Windows 11" concept image (compact
+view by default; *More details* expands it; several transfers stack as a queue; light and dark). It should replace
+Files' move / copy / paste menu entries and keyboard shortcuts.
+Prefix `cp_` (in Files) / `cw_` (the copy process), log domains `copy-dialog` / `copier`, branch `dev-copy-dialog`.
+
+### 15.1 What is replaced (and what is not)
+
+Files' menu entries and shortcuts stay **exactly as they are** (same labels, same places); only what they *do*
+changes while the feature is on:
+
+| Files' action | Where | With the feature on |
+|---|---|---|
+| `view.paste` | *Paste* (background menu), Ctrl+V | our copy process copies / moves the clipboard's files here |
+| `view.paste_accel` | Ctrl+V, Shift+Insert (the view's shortcut controller) | same |
+| `view.paste-into` | *Paste Into Folder* (one folder selected) | same, into that folder |
+| `view.copy-to` / `view.move-to` | *Copy to…* / *Move to…* | our folder chooser, then our copy process |
+| `view.copy` / `view.cut` (Ctrl+C / Ctrl+X) | | **unchanged**: they only put the files on the clipboard; we only note which was used (cut = move) |
+
+Not replaced: **drag and drop** (Files' drop targets call its copy code directly; no action to catch — see 15.6 Q3),
+*Paste as Link*, *Move to Trash*, *Restore*, and copies Files starts itself (e.g. *Extract*). Files' **Undo** (Ctrl+Z)
+does not know our copies. Files' own paste still runs when: the feature is off, the clipboard holds something other
+than files (Files pastes pictures / text as new files), the destination isn't a normal folder (Trash, Recent, Starred,
+Search, Network, an archive), or the copy process can't be found (one warning).
+
+### 15.2 Architecture
+
+```
+Files process (libnautilus-utils.so)                     own process: nautilus-utils-copy (AdwApplication,
+src/copy-dialog/                                         unique: io.github.zyrotec.NautilusUtils.Copy)
+  copy_dialog.c  set-up, settings, on/off                src/copier/
+  cp_hook.c      UNSUPPORTED: emission hook on             cw_engine.c  GLib/GIO only (unit-tested): scan, copy
+                 GSimpleAction::activate, which view,                   (temp name → rename), verify, move, pause,
+                 its folder / selection                                 cancel, conflicts, errors, speed / ETA
+  cp_clip.c      the clipboard's files + cut/copy        cw_queue.c   jobs, what runs at once, exit when idle
+  cp_launch.c    job file + spawn  ───── job file ─────▶ cw_window.c  the window (cards stacked = queue)
+                                    ($XDG_RUNTIME_DIR/   cw_card.c    one job: compact / expanded / collapsed
+                                     nautilus-utils/     cw_ring.c, cw_graph.c   progress ring, speed graph
+                                     jobs/*.job)         cw_conflict.c, cw_error.c   dialogs
+```
+
+- **Hand-off:** Files writes the job (operation, destination, source URIs; GKeyFile, temp + rename) and starts
+  `nautilus-utils-copy --job FILE` (GSubprocess, from a worker so Files is never forked on its main thread, §14.14).
+  GApplication's uniqueness forwards it to the running copy process, which reads and deletes the file. No D-Bus
+  service file, works from the dev symlink, no argv limit with 100 000 files. Copies keep going when Files is closed
+  or crashes. The process quits a few seconds after its last job is done and its window closed.
+- **Finding the binary:** installed in `libexecdir`; the module first looks next to its own real path (the dev build:
+  `build/src/copier/nautilus-utils-copy`), then the compiled-in path.
+- **Interception (Phase 0):** one `g_signal_add_emission_hook` on `GSimpleAction::activate`. For the names above, the
+  action belongs to a Files view when it has an `activate` handler whose user data is a `NautilusFilesView` we know.
+  To take over, the hook blocks exactly that handler (`g_signal_handlers_block_matched`, by signal + data) and
+  unblocks it from a high-priority idle once the emission is over; to let Files do it, the hook does nothing. Files'
+  enabled / disabled logic, menus and shortcuts are untouched. Off = the hook is removed.
+
+### 15.3 Behaviour
+
+1. **Clipboard** (Phase 0, 15.5.3): owned by Files (local) → the files from the `GdkFileList` *value*; cut vs copy
+   from the last `view.cut` / `view.copy` we saw, matched to the clipboard's current content (pointer of the
+   `GdkContentProvider`). Owned by another app → `x-special/gnome-copied-files` (first line `cut` / `copy`), else
+   `text/uri-list` (copy), read async with a timeout. After a cut is handed off the clipboard is cleared (as Files does).
+2. **Scan** first (“Preparing…”: counts items and bytes off the main thread), checks free space (warns before
+   starting when it won't fit).
+3. **Copy** per file into a hidden temp name in the destination (`.name.nu-part`), then rename to the real name: a
+   failed or cancelled copy never leaves a half file under the real name and never damages an existing one. Without
+   verification: `g_file_copy` (copy_file_range / reflink fast paths, all metadata, symlinks as links, GVfs
+   locations such as phones and SMB work). Pause blocks inside the progress callback; cancel deletes the temp file.
+4. **Verify after copy** (optional): own read/write loop computing CRC32 of what it reads, then the temp file is read
+   back and compared before the rename; a mismatch is reported and nothing is replaced.
+5. **Move:** same filesystem → rename (instant, no copying); otherwise copy (+ verify) and delete each source only
+   after its copy succeeded. Moving into the same folder does nothing; copying into the same folder makes
+   "name (Copy).ext" like Files.
+6. **Conflicts:** a dialog comparing both (icon/thumbnail, size, modified date, "newer" / "larger"): **Replace**,
+   **Skip**, **Keep Both** (renames "name (2).ext"), for folders **Merge**; *Do this for all conflicts* checkbox.
+7. **Errors** (permission denied, disk full, file vanished): **Retry**, **Skip**, **Skip All**, **Cancel**; the card
+   ends with "N items could not be copied" and a list.
+8. **Safe eject when finished** (shown only when the destination is removable): unmount + eject the drive after the
+   job, with a toast on success or "still in use".
+9. **Several jobs:** each is a card in the same window (15.4). Jobs reading or writing the same drive wait for each
+   other ("Waiting…"); others run at the same time (15.6 Q4).
+
+### 15.4 Look (the concept image; libadwaita, colours from the theme, light and dark)
+
+- **Window:** small `AdwApplicationWindow` (≈ 560 px wide), no header bar; the cards are the content. Closing it while
+  copying asks *Stop all transfers?*.
+- **Compact card (default):** document icon · *Copying 2 items from **Videos** to **Backup*** (folder names are links
+  that open the folder; hover shows the full path; drive name added when needed to tell them apart) · **Pause/Resume**
+  and **Cancel** (✕) flat circular buttons. Progress bar (accent) with "67 %" right of it. Line in dim text:
+  *125 MB/s • 1 min 15 sec left • 1 of 2 items*. *Now copying: Summer_Vacation_2026_4K.mp4*. Separator, then a
+  *˅ More details* row.
+- **Expanded card:** progress **ring** with "67 %" / "Complete"; *Now copying* + "1 of 2 items"; **speed graph**
+  (area over the last minute, scale labels on the right); a two-column grid: Name, Size (done / total), Progress,
+  Time remaining | Source, Destination, Free space, Verification ("On (CRC32)" / "Off"); footer: *˄ Fewer details*,
+  **Verify after copy** switch (for the rest of this job), **Safe eject when finished** switch.
+- **Queue:** the newest active job stays a full card; the others collapse to one row (icon, title, slim bar, %,
+  ˅ to expand). Finished cards show "Done" for a few seconds and go; when the last one goes, the window closes.
+
+### 15.5 Phase 0 findings (2026-11-30, Nautilus 51.1 / GTK 4.24.1 / libadwaita 1.10 / GLib 2.90)
+
+Spike `src/copy-dialog/cp_spike.c`, **inert unless `NU_CP_SPIKE=1` and `GSETTINGS_BACKEND=memory`**, self-driving in an
+isolated Files (own bus, runtime dir, data dir):
+
+1. **Action names:** the context menus use `view.paste`, `view.paste-into`, `view.copy-to`, `view.move-to`,
+   `view.cut`, `view.copy`. The view's own `GtkShortcutController` maps `<Control>v` → `view.paste`,
+   `<Control>v|<Shift>Insert|<Shift>KP_Insert` → `view.paste_accel`, `<Control>c` / `<Control>Insert` → `view.copy`,
+   `<Control>x` → `view.cut` (no application accels). So menus *and* shortcuts all go through these `GSimpleAction`s.
+2. **Interception works:** every one of them reaches the emission hook with a handler whose data is the
+   `NautilusFilesView`. Blocking that handler for one emission stopped Files: intercepted `paste` / `paste_accel` made
+   no copy, intercepted `copy-to` / `move-to` opened no chooser; afterwards an un-intercepted `paste` made
+   "a (Copy).txt" as usual (handler correctly unblocked). `g_signal_stop_emission` is **not** allowed from an emission
+   hook (GLib critical) — blocking is the way.
+3. **Clipboard after Files' Copy:** formats `NautilusClipboard GdkFileList GFile gchararray
+   x-special/gnome-copied-files text/plain text/uri-list`. **Reading the bytes (`gdk_clipboard_read_async`) inside
+   Files deadlocks Files** (its serializer writes synchronously into GDK's in-process pipe on the main thread —
+   backtrace in `nautilus_clipboard_serialize` → `gdk_pipe_output_stream_write` → `g_cond_wait`). The `GdkFileList`
+   value read works at once. Neither the file list nor the string value says cut or copy → cut is remembered from the
+   `view.cut` activation (15.3.1). The `NautilusClipboard` struct stays untouched (private).
+4. Not done in the spike (Phase 3, by hand): the popover menus themselves, a real Ctrl+V key press (same action as
+   shown by the controller), Files' rename entry with focus (its text field handles Ctrl+V itself before the view).
+
+### 15.6 Questions for the owner
+
+| # | Question | Proposal |
+|---|---|---|
+| Q1 | Default of the Settings switch | **Off** until you switch it on (it takes over Files' copying). |
+| Q2 | *Verify after copy* default | **Off** (verification reads everything twice); switch per job and a default in Settings. |
+| Q3 | Drag and drop | Stays Files' own copy in v1; a later phase can try catching drops. |
+| Q4 | Several jobs | Jobs on different drives run at once, jobs sharing a drive wait (no thrashing a hard disk). |
+
+### 15.7 Settings keys
+
+`copy-dialog-enabled` (b, Q1), `copy-dialog-verify` (b, Q2), `copy-dialog-expanded` (b, false: start with *More
+details* open), `copy-dialog-conflict` (enum ask | replace | skip | keep-both, ask). Settings page **Copy Dialog**:
+the switch, the defaults, and a line explaining that drag and drop still uses Files.
+
+### 15.8 Phases
+
+| Phase | Work | Acceptance |
+|---|---|---|
+| 0 Spike | Interception, shortcuts, clipboard (15.5) | Done. |
+| 1 Engine | `cw_engine.c` / `cw_queue.c` (GLib/GIO only) + unit tests on temporary trees: scan, copy, temp + rename, verify (incl. a corrupted read-back), move same / other filesystem (tmpfs ↔ build dir), conflicts (every answer), errors, symlinks, pause / resume, cancel cleanup (no `.nu-part` left), stress (1000s of small files, cancel/redo cycles), speed / ETA maths | Tests + `check-safety.sh` pass |
+| 2 Window | `nautilus-utils-copy` with the compact / expanded / queue look, ring, graph, conflict + error dialogs, safe eject; driven from the command line (`--copy SRC… --to DEST`) | Screenshots (light + dark, compact, expanded, queue) for the owner's review |
+| 3 Files hook | `cp_hook.c`, `cp_clip.c`, `cp_launch.c`; *Copy to… / Move to…* folder chooser; live on/off; debug driver (`cp-dump`, `cp-paste`) | Isolated Files: paste / Ctrl+V / paste-into / copy-to / move-to / cut-paste go to our window; off → Files' own; smoke clean |
+| 4 Settings, docs, hardening | Settings page, README, RPM spec (libexec binary), smoke round, `check-safety.sh` | All PASS |

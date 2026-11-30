@@ -8,6 +8,7 @@
 #include "folder-icons/folder_icons.h"
 #include "folder-preview/folder_preview.h"
 #include "folder-views/folder_views.h"
+#include "copy-dialog/cp_spike.h"
 #include "git/git.h"
 #include "nav-buttons/nav_buttons.h"
 #include "settings/settings.h"
@@ -44,6 +45,7 @@ G_MODULE_EXPORT void
 nautilus_module_initialize (GTypeModule *module)
 {
   n_all_types = 0;
+  cp_spike_initialize ();
   for (gsize i = 0; i < G_N_ELEMENTS (features); i++)
     {
       features[i].initialize (module);
