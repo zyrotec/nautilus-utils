@@ -13,6 +13,7 @@ cw_core_lib = static_library('cw-core',
   c_args: ['-DG_LOG_DOMAIN="copier"'],
   dependencies: cw_core_deps,
   include_directories: cw_inc,
+  pic: true, # also linked into the Files module (job files, src/copy-dialog/)
   gnu_symbol_visibility: 'hidden',
 )
 

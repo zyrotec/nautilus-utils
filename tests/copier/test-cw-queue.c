@@ -25,8 +25,9 @@ job_for (const char *src_dir,
   g_autofree char *dst = g_build_filename (dst_dir, name, NULL);
   g_mkdir_with_parents (dir, 0755);
   g_mkdir_with_parents (dst, 0755);
-  g_autofree char *data = g_malloc0 (4096);
+  char *data = g_malloc0 (4096); /* not g_autofree: scan-build loses it on the assert */
   gboolean ok = g_file_set_contents (file, data, 4096, NULL);
+  g_free (data);
   g_assert_true (ok);
   g_autoptr (GFile) s = g_file_new_for_path (file);
   g_autoptr (GFile) d = g_file_new_for_path (dst);

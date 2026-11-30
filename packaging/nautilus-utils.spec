@@ -23,6 +23,7 @@ BuildRequires:  pkgconfig(cairo) >= 1.14
 BuildRequires:  pkgconfig(gstreamer-pbutils-1.0) >= 1.20
 BuildRequires:  pkgconfig(poppler-glib)
 BuildRequires:  pkgconfig(gexiv2-0.16)
+BuildRequires:  pkgconfig(zlib)
 # For %check: the natural-order test pins LC_ALL=en_US.utf8; type guessing by name needs the MIME database.
 BuildRequires:  glibc-langpack-en
 BuildRequires:  shared-mime-info
@@ -77,6 +78,7 @@ on or off, adjust the drive rows and reset all folder views.
 %license LICENSE
 %doc README.md
 %{_libdir}/nautilus/extensions-4/libnautilus-utils.so
+%{_libexecdir}/nautilus-utils-copy
 %{_datadir}/glib-2.0/schemas/io.github.zyrotec.NautilusUtils.gschema.xml
 
 %changelog

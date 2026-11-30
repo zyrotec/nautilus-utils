@@ -24,6 +24,7 @@ static const char *const depth_nicks[] = { "none", "blur", "transparency", "dark
 static const char *const position_nicks[] = { "top", "centre", "bottom", NULL };
 static const char *const pane_position_nicks[] = { "right", "bottom", NULL };
 static const char *const media_fit_nicks[] = { "shape", "box", NULL };
+static const char *const copy_conflict_nicks[] = { "ask", "replace", "skip", "keep-both", NULL };
 
 /* ---- GSettings ↔ property mappings (all return TRUE when @value was set) ------------------------------ */
 
@@ -933,6 +934,35 @@ navigation_page (GSettings *settings)
 }
 
 /* Shown instead of the tabs when the schema isn't installed. */
+/* Copy dialog (PLAN.md §15.7). */
+static GtkWidget *
+copy_dialog_page (GSettings *settings)
+{
+  GtkWidget *page = adw_preferences_page_new ();
+  GtkWidget *main_group = group (NULL, "Drag and drop still uses Files' own copying.");
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (main_group),
+                             switch_row (settings, "copy-dialog-enabled", "Copy Window",
+                                         "Paste (Ctrl+V), Paste Into Folder, Copy to… and Move to… copy in a window "
+                                         "of their own, with speed, time left, pause and a queue"));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (main_group));
+
+  GtkWidget *defaults = group ("Defaults", NULL);
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
+                             switch_row (settings, "copy-dialog-verify", "Verify After Copy",
+                                         "Read every copied file back and compare it before it gets its name "
+                                         "(slower; can be switched per copy in More details)"));
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
+                             switch_row (settings, "copy-dialog-expanded", "Show More Details",
+                                         "Open the window with the progress ring, speed graph and details"));
+  adw_preferences_group_add (ADW_PREFERENCES_GROUP (defaults),
+                             enum_row (settings, "copy-dialog-conflict", "When an Item Already Exists",
+                                       (const char *[]) { "Ask", "Replace", "Skip", "Keep Both", NULL },
+                                       copy_conflict_nicks));
+  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), ADW_PREFERENCES_GROUP (defaults));
+  g_settings_bind (settings, "copy-dialog-enabled", defaults, "sensitive", G_SETTINGS_BIND_GET);
+  return page;
+}
+
 static GtkWidget *
 unavailable_page (void)
 {
@@ -1043,6 +1073,8 @@ st_settings_dialog_present (GtkWidget *parent)
                                            "nu-git-branch-symbolic");
       adw_view_stack_add_titled_with_icon (ADW_VIEW_STACK (stack), navigation_page (settings), "navigation",
                                            "Navigation", "go-up-symbolic");
+      adw_view_stack_add_titled_with_icon (ADW_VIEW_STACK (stack), copy_dialog_page (settings), "copy-dialog",
+                                           "Copy Dialog", "edit-copy-symbolic");
 
       /* Sidebar pane: one row per feature. */
       GtkWidget *sidebar = adw_view_switcher_sidebar_new ();

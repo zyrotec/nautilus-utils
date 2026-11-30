@@ -149,7 +149,7 @@ findings and the smoke test is clean.
 | 5 | Folder icons by name — every folder with a given name (e.g. `node_modules`) gets a chosen icon, as Files' own custom icon (§12) | `src/folder-icons/` | **v1 done** (2026-11-14), pending the owner's final check |
 | 6 | Details pane — a pane right of the folder view with the selected item's preview and properties (media, image, PDF), toggled from the header bar (§13) | `src/details-pane/` | **v5 merged** (PR #8, 2026-11-15) |
 | 7 | Git — status bar (branch, ↑/↓, push/pull/sync, Open in IDE), branches, Git columns, Git view in the details pane, Clone Repository… (§14) | `src/git/` | **v1 done** (2026-11-15), PR pending the owner's review |
-| 8 | Copy dialog — Files' Paste / Paste Into Folder / Copy to… / Move to… and Ctrl+V run in our own copy process with a compact Windows-11-style progress window (pause, speed, time left, details, queue, verify, safe eject) (§15) | `src/copy-dialog/`, `src/copier/` | **Phase 0 done**, plan approved (2026-11-30) |
+| 8 | Copy dialog — Files' Paste / Paste Into Folder / Copy to… / Move to… and Ctrl+V run in our own copy process with a compact Windows-11-style progress window (pause, speed, time left, details, queue, verify, safe eject) (§15) | `src/copy-dialog/`, `src/copier/` | **v1 done** (2026-11-30), pending the owner's review of the look |
 
 Open items:
 
@@ -2650,3 +2650,56 @@ the switch, the defaults, and a line explaining that drag and drop still uses Fi
   - Screenshots of a whole toplevel show the theme's window background; tests in a private `XDG_DATA_HOME` must link
     `~/.local/share/icons` (as the smoke test does), or the owner's icon theme isn't found ("image missing").
 - Screenshots (owner's theme, and stock Adwaita light / dark): compact, expanded, queue, conflict dialog.
+
+### 15.11 Phase 3 results (2026-11-30) — the hook in Files
+
+- `src/copy-dialog/`: `copy_dialog.c` (follows `copy-dialog-enabled`, new `NU_CHANGED_COPY_DIALOG` group in
+  `nu_settings`), `cp_hook.c` (the emission hook of §15.2), `cp_launch.c` (finds `nautilus-utils-copy` — `NU_CP_HELPER`,
+  next to the module's real file through `dladdr` + `realpath`, then `libexecdir` —, writes the job file 0600 in
+  `$XDG_RUNTIME_DIR/nautilus-utils/copy-jobs/`, spawns it from a worker; the module only pulls `cw_util.o` from
+  `cw-core`, still exports just the 3 entry points). The spike is gone.
+- **Paste** (`paste`, `paste_accel`) → the view's folder; **Paste Into Folder** → the selected folder; **Copy to… /
+  Move to…** → a `GtkFileDialog` folder chooser ("Select Copy / Move Destination") on the window, then the job.
+  Left to Files: no files on the clipboard, Files' virtual locations, `admin://`, `archive://`, no copy process. If
+  the copy process can't be started, a paste runs Files' own action after all (with the hook told to let it pass).
+- **Cut vs copy:** the hook also sees `cut` / `copy` (never blocked) and, after Files' handler ran, remembers the
+  clipboard's content provider and whether it was Cut; a paste of that same content is a move, and the clipboard is
+  cleared afterwards as Files does. Another app's clipboard: `x-special/gnome-copied-files` (`cut` first line) or
+  `text/uri-list` (copy).
+- **Found:** the first owner lookup walked 16 levels from the window and never reached a view: the window's tree is
+  deeper (Files' boxes plus the shared column around the tabs). It now looks for the tab slots (48 levels) and then
+  for the view inside a slot (10), never into a view's cells. The smoke round caught it: the files arrived either way
+  — Files had pasted them — so the round checks *who* pasted ("copy N item(s) →" in the log).
+- Debug driver (`-Ddebug_driver=true`): `cp-dump`, `cp-select NAME`, `cp-act ACTION`. Smoke `SMOKE_ONLY=cp`: settings
+  page screenshot; Copy + Paste, Cut + Ctrl+V's action (moved), Copy + Paste Into Folder — all by the copy process —;
+  5 on/off toggles; off → Files' own paste (and nothing of ours in the log). Sanitizers: no block of ours in Files nor
+  in the three copy processes it started (their leaks are GTK's Wayland surfaces and fontconfig under
+  `gtk_window_present`, already filtered as third-party).
+- Not automated: *Copy to… / Move to…* (the portal's folder chooser can't be answered in the private session) —
+  checked by hand.
+
+### 15.12 Phase 4 (2026-11-30) — settings, docs, packaging
+
+- Settings page **Copy Dialog** (`edit-copy-symbolic`): the switch (with "Drag and drop still uses Files' own
+  copying."), and the defaults (verify, More details, when an item already exists) greyed out while off.
+- README: feature row, section with screenshots (stock Adwaita dark: compact, expanded, queue, conflict) and
+  limitations, settings row, zlib in the requirements and install commands, project layout, dev notes. RPM spec:
+  `pkgconfig(zlib)`, `%{_libexecdir}/nautilus-utils-copy`. Tests: `cp-launch` (job file round trip with 0700 / 0600,
+  helper lookup).
+- The owner's development schema in `~/.local/share/glib-2.0/schemas` must be refreshed (README step): an installed
+  schema without `copy-dialog-enabled` makes every feature fall back to its defaults (`nu_settings`, §9).
+- **Hardening found by the full smoke runs:**
+  - The copy window's focus: it is started with the activation token of the Files window the user acted in
+    (`XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID` from `gdk_display_get_app_launch_context`; GLib forwards it to a
+    copy process that is already running), so GNOME brings it to the front instead of "Copy is ready".
+  - A taken-over paste whose clipboard never answers gives up after 10 s with one warning (it used to wait silently).
+  - Under ASan every copy process exits with 1 (LeakSanitizer: GTK's Wayland surfaces and fontconfig at exit, all
+    third-party): the exit status is now only logged at debug level; failing to *start* it is still a warning.
+  - The smoke's copy round runs first: Wayland ignores the clipboard of a client without keyboard focus, and after
+    the other rounds' dialogs the test window often had none — then even Files' own Copy / Paste found nothing (the
+    round's "off" check catches that and says so).
+  - Seen once, in the sidebar round, not this feature (intermittent, as in §14.14): "OS drive menu never opened" and
+    a `gdk_popup_layout_new` block under `point_row_menu_at`; the next two full runs were clean.
+- **Final:** `check-safety.sh` all PASS (strict, analyzer, scan-build, ASan, valgrind, coverage; re-run of the first
+  four after the last changes); full ASan smoke (`--auto 60 ~/Pictures`): PASS, copy dialog 4 checks / 3 pastes by
+  the copy process, no sanitizer block of ours in Files or the copy processes.
