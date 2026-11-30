@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- nautilus-utils settings (PLAN.md §9.3). Defaults = the behaviour before settings existed. -->
 <schemalist>
+  <!-- Copy dialog (PLAN.md §15.7): what to do when an item exists at the destination. -->
+  <enum id="io.github.zyrotec.NautilusUtils.CopyConflict">
+    <value nick="ask" value="0"/>
+    <value nick="replace" value="1"/>
+    <value nick="skip" value="2"/>
+    <value nick="keep-both" value="3"/>
+  </enum>
+
   <enum id="io.github.zyrotec.NautilusUtils.BarColourMode">
     <value nick="accent" value="0"/>
     <value nick="custom" value="1"/>
@@ -490,6 +498,27 @@
     <key name="folder-views-default-list-zoom" enum="io.github.zyrotec.NautilusUtils.ListZoom">
       <default>'medium'</default>
       <summary>List icon size for folders without a saved view</summary>
+    </key>
+
+    <!-- Copy dialog (PLAN.md §15.7). Off by default: it takes over Files' paste, Copy to… and Move to… (C1). -->
+    <key name="copy-dialog-enabled" type="b">
+      <default>false</default>
+      <summary>Paste, Paste Into Folder, Copy to… and Move to… use the Nautilus Utils copy window</summary>
+    </key>
+
+    <key name="copy-dialog-verify" type="b">
+      <default>false</default>
+      <summary>Verify copies: read every copied file back and compare it before it gets its name</summary>
+    </key>
+
+    <key name="copy-dialog-expanded" type="b">
+      <default>false</default>
+      <summary>Open the copy window with More details shown</summary>
+    </key>
+
+    <key name="copy-dialog-conflict" enum="io.github.zyrotec.NautilusUtils.CopyConflict">
+      <default>'ask'</default>
+      <summary>When an item with the same name exists at the destination</summary>
     </key>
 
     <key name="folder-views-defaults-captured" type="b">

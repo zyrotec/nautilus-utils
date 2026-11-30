@@ -149,7 +149,7 @@ findings and the smoke test is clean.
 | 5 | Folder icons by name — every folder with a given name (e.g. `node_modules`) gets a chosen icon, as Files' own custom icon (§12) | `src/folder-icons/` | **v1 done** (2026-11-14), pending the owner's final check |
 | 6 | Details pane — a pane right of the folder view with the selected item's preview and properties (media, image, PDF), toggled from the header bar (§13) | `src/details-pane/` | **v5 merged** (PR #8, 2026-11-15) |
 | 7 | Git — status bar (branch, ↑/↓, push/pull/sync, Open in IDE), branches, Git columns, Git view in the details pane, Clone Repository… (§14) | `src/git/` | **v1 done** (2026-11-15), PR pending the owner's review |
-| 8 | Copy dialog — Files' Paste / Paste Into Folder / Copy to… / Move to… and Ctrl+V run in our own copy process with a compact Windows-11-style progress window (pause, speed, time left, details, queue, verify, safe eject) (§15) | `src/copy-dialog/`, `src/copier/` | **Phase 0 done** (2026-11-30), plan awaiting the owner's approval |
+| 8 | Copy dialog — Files' Paste / Paste Into Folder / Copy to… / Move to… and Ctrl+V run in our own copy process with a compact Windows-11-style progress window (pause, speed, time left, details, queue, verify, safe eject) (§15) | `src/copy-dialog/`, `src/copier/` | **Phase 0 done**, plan approved (2026-11-30) |
 
 Open items:
 
@@ -2472,7 +2472,7 @@ changes while the feature is on:
 | `view.copy-to` / `view.move-to` | *Copy to…* / *Move to…* | our folder chooser, then our copy process |
 | `view.copy` / `view.cut` (Ctrl+C / Ctrl+X) | | **unchanged**: they only put the files on the clipboard; we only note which was used (cut = move) |
 
-Not replaced: **drag and drop** (Files' drop targets call its copy code directly; no action to catch — see 15.6 Q3),
+Not replaced: **drag and drop** (Files' drop targets call its copy code directly; no action to catch — C3),
 *Paste as Link*, *Move to Trash*, *Restore*, and copies Files starts itself (e.g. *Extract*). Files' **Undo** (Ctrl+Z)
 does not know our copies. Files' own paste still runs when: the feature is off, the clipboard holds something other
 than files (Files pastes pictures / text as new files), the destination isn't a normal folder (Trash, Recent, Starred,
@@ -2572,18 +2572,18 @@ isolated Files (own bus, runtime dir, data dir):
 4. Not done in the spike (Phase 3, by hand): the popover menus themselves, a real Ctrl+V key press (same action as
    shown by the controller), Files' rename entry with focus (its text field handles Ctrl+V itself before the view).
 
-### 15.6 Questions for the owner
+### 15.6 Decisions (owner, 2026-11-30)
 
-| # | Question | Proposal |
-|---|---|---|
-| Q1 | Default of the Settings switch | **Off** until you switch it on (it takes over Files' copying). |
-| Q2 | *Verify after copy* default | **Off** (verification reads everything twice); switch per job and a default in Settings. |
-| Q3 | Drag and drop | Stays Files' own copy in v1; a later phase can try catching drops. |
-| Q4 | Several jobs | Jobs on different drives run at once, jobs sharing a drive wait (no thrashing a hard disk). |
+| # | Decision |
+|---|---|
+| C1 | The Settings switch is **off** by default (Files keeps copying until it is switched on). |
+| C2 | *Verify after copy* is **off** by default; per job in the expanded card and as a default in Settings. |
+| C3 | **Drag and drop stays Files' own copy in v1**; a later phase may try catching drops. |
+| C4 | Jobs on different drives run at once; jobs sharing a drive (source or destination) wait for each other. |
 
 ### 15.7 Settings keys
 
-`copy-dialog-enabled` (b, Q1), `copy-dialog-verify` (b, Q2), `copy-dialog-expanded` (b, false: start with *More
+`copy-dialog-enabled` (b, false: C1), `copy-dialog-verify` (b, false: C2), `copy-dialog-expanded` (b, false: start with *More
 details* open), `copy-dialog-conflict` (enum ask | replace | skip | keep-both, ask). Settings page **Copy Dialog**:
 the switch, the defaults, and a line explaining that drag and drop still uses Files.
 
@@ -2596,3 +2596,57 @@ the switch, the defaults, and a line explaining that drag and drop still uses Fi
 | 2 Window | `nautilus-utils-copy` with the compact / expanded / queue look, ring, graph, conflict + error dialogs, safe eject; driven from the command line (`--copy SRC… --to DEST`) | Screenshots (light + dark, compact, expanded, queue) for the owner's review |
 | 3 Files hook | `cp_hook.c`, `cp_clip.c`, `cp_launch.c`; *Copy to… / Move to…* folder chooser; live on/off; debug driver (`cp-dump`, `cp-paste`) | Isolated Files: paste / Ctrl+V / paste-into / copy-to / move-to / cut-paste go to our window; off → Files' own; smoke clean |
 | 4 Settings, docs, hardening | Settings page, README, RPM spec (libexec binary), smoke round, `check-safety.sh` | All PASS |
+
+### 15.9 Phase 1 results (2026-11-30) — the engine
+
+- `src/copier/` core library `cw-core` (GLib/GIO + zlib only): `cw_util.c` (job files, "name (Copy)" / "name (2)" /
+  temporary names, speed and time-left text, speed maths with a smoothed rate for the time left, drive keys),
+  `cw_engine.c` (`CwJob`), `cw_queue.c` (`CwQueue`, C4).
+- **CwJob:** scan (a tree of nodes, totals; a move onto the same filesystem is one rename per source, not scanned);
+  optional gate (`scanned` → wait for `cw_job_grant`); free-space question; then every item: conflicts (policy or
+  question; "for all" remembered per class: file/file, folder/folder, file/folder), Merge for folders, Keep Both,
+  "(Copy)" names in the same folder, nothing to do when moving into the same folder, refused when copying a folder
+  into itself; files via `g_file_copy` into `.name.nu-part` then renamed (`NO_FALLBACK_FOR_MOVE`, `OVERWRITE` only
+  when replacing), or with verification an own 1 MiB loop computing CRC32 → `fdatasync` → `POSIX_FADV_DONTNEED` →
+  read back → compare. Errors: Retry / Skip / Skip All / Cancel, failures listed. Moves delete a source only after
+  its copy (a folder only when everything in it arrived). Pause blocks inside the copy (progress callback / loop);
+  `parked` tells when the worker really stopped. Questions without a handler are skipped (never hang).
+- **Drive keys** (`cw_drive_key`): the mount's block device (`g_unix_mount_for`, so btrfs subvolumes work) → sysfs
+  → the whole disk (partitions → their disk, device-mapper/LUKS → the disk below); otherwise the filesystem id or the
+  mount. Build drive (ntfs3) and runtime dir (tmpfs) get different keys.
+- **Found while testing:** a symlink's size (its target's length) was counted as bytes to copy; GTask returned no
+  value (GLib debug warning); the pause test was timing-based (a 1 MiB write to ntfs3 can take > 150 ms, and a 96 MiB
+  copy can finish inside one 50 ms tick) → it now pauses before the start and waits for `parked`.
+- Tests (`tests/copier/`): `cw-util` (5), `cw-engine` (11: tree copy with empty file, empty folder, symlink and
+  modified time; same folder; conflicts with every answer, "for all", policies, cancel; merge; verification with a
+  damaged read-back that must leave the existing file untouched; moves on the same and another filesystem, a skipped
+  conflict inside a moved folder keeping its source; into itself; unreadable file + FIFO with Retry / Skip / Skip
+  All; pause / resume / cancel (also while paused), with and without verification; gate; 1500 files + 25
+  start/cancel cycles). 8 runs in a row green.
+
+### 15.10 Phase 2 results (2026-11-30) — the window
+
+- `nautilus-utils-copy` (`src/copier/cw_app.c`): AdwApplication `io.github.zyrotec.NautilusUtils.Copy`, handles
+  command lines (`--job FILE`, `--copy|--move --to DIR SOURCE…`, `--verify`, `--details`); later invocations hand
+  their jobs to the running process. Reads `copy-dialog-verify / -expanded / -conflict` (keys added, 15.7) when the
+  schema is installed. Debugging: `NU_CW_THROTTLE=MB/s`, `NU_CW_SHOT=FILE` (+ `NU_CW_SHOT_DELAY`): every open window
+  saved, then all cancelled.
+- `cw_window.c` (cards, one 250 ms tick, a speed point every 500 ms, Stop All on close, no header bar: the content is
+  a `GtkWindowHandle`; libadwaita's 360 × 200 minimum size replaced so the window fits its cards), `cw_card.c`
+  (compact / expanded / row / open row, done state with "Show Problems", Safe eject switch only for removable
+  destinations, folder links open Files via `GtkFileLauncher`, "Folder (Drive)" names from the enclosing mount),
+  `cw_ring.c`, `cw_graph.c` (x = the job's progress, as in the concept), `cw_dialogs.c` (conflict with both items'
+  icon/thumbnail, size, date and a Newer/Larger tag; error; not enough space; problems list; Stop All — each in its
+  own window since the copy window is too small to hold one).
+- **Findings:**
+  - `g_file_copy` between two files on one filesystem (tmpfs, ext4…) copies the whole file in **one**
+    `copy_file_range` call with one progress callback (measured: 1 callback for 100 MB on tmpfs; 101 callbacks to
+    ntfs3): no progress and no pause inside a big file. Regular local files now use our own loop:
+    `copy_file_range` 8 MiB per call (falls back to read / write across filesystems), progress / pause / cancel per
+    step. GIO's copy stays for links, special files and GVfs locations (phones, shares: server-side copies).
+  - The owner's `~/.config/gtk-4.0/gtk.css` sets a white accent and a translucent window background: the ring and
+    graph first took the system accent through `AdwStyleManager` (red) and ignored it; they now read
+    `var(--accent-bg-color)` through an invisible CSS probe, like every other widget.
+  - Screenshots of a whole toplevel show the theme's window background; tests in a private `XDG_DATA_HOME` must link
+    `~/.local/share/icons` (as the smoke test does), or the owner's icon theme isn't found ("image missing").
+- Screenshots (owner's theme, and stock Adwaita light / dark): compact, expanded, queue, conflict dialog.

@@ -71,6 +71,7 @@ subdir('src/details-pane')
 subdir('src/git')
 subdir('src/nav-buttons')
 subdir('src/copy-dialog')
+subdir('src/copier')
 
 # Built at the build root as build/libnautilus-utils.so, which is what the dev symlink points at (README.md).
 nu_module = shared_module('nautilus-utils',
@@ -91,6 +92,7 @@ subdir('tests/folder-views')
 subdir('tests/folder-icons')
 subdir('tests/details-pane')
 subdir('tests/git')
+subdir('tests/copier')
 
 summary({
   'extensiondir': extensiondir,
