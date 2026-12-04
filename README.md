@@ -28,6 +28,7 @@ Shipped as one native C extension module (`libnautilus-utils.so`) with its own s
   - [📋 Details pane](#-details-pane)
   - [🌿 Git](#-git)
   - [⬆️ Navigation](#️-navigation)
+  - [📄 Copy dialog](#-copy-dialog)
   - [⚙️ Settings](#️-settings)
 - [📦 Installation](#-installation)
   - [✅ Requirements](#-requirements)
@@ -53,6 +54,7 @@ Shipped as one native C extension module (`libnautilus-utils.so`) with its own s
 | 📋 | **Details pane** | A pane right of the folder view with the selected item's preview and properties, like Windows File Explorer. |
 | 🌿 | **Git** | Inside a repository: a status bar (branch, commits to push and pull, push / pull / sync, Open in IDE), Git columns in the list view, a Git view with the history in the details pane, and *Clone Repository…*. |
 | ⬆️ | **Navigation** | Up and Refresh buttons right next to Files' Back and Forward buttons. |
+| 📄 | **Copy dialog** | Paste, Copy to… and Move to… copy in a window of their own: one progress bar, speed, time left, pause, *More details* with a progress ring and speed graph, a queue, verified copies and safe eject. Off until you switch it on. |
 | ⚙️ | **Settings** | One settings window for all features, opened from Files' main menu. |
 
 Every feature can be switched off on its own. Files keeps working normally if a Nautilus update changes
@@ -315,6 +317,58 @@ of Files' Back and Forward buttons, in the header bar and in the bottom bar of a
 actions, so Up is greyed out in `/`. If a Nautilus update moves the Back / Forward buttons, nothing is added and one
 warning is logged.
 
+### 📄 Copy dialog
+
+> [!NOTE]
+> Off by default: switch it on in **Settings → Copy Dialog**.
+
+Files' **Paste** (<kbd>Ctrl</kbd> <kbd>V</kbd>), **Paste Into Folder**, **Copy to…** and **Move to…** copy in a small
+window of their own instead of Files' progress popover. The menu entries and shortcuts stay exactly where they are;
+**Cut** and **Copy** (<kbd>Ctrl</kbd> <kbd>X</kbd> / <kbd>C</kbd>) still only put the files on the clipboard.
+
+![The copy window](docs/screenshots/copy-dialog-compact.png)
+
+- **Compact by default**, as wide as Windows 11's copy dialog: the title bar shows the progress (*17% complete*, or
+  the time left — a setting); under it one progress bar (with or without the percentage — a setting), *Copying 2
+  items from Videos to Backup* (the folder names open the folder), speed, time left and *1 of 2 items*, the file being
+  copied now, and **More details** with **Pause** and **Cancel** on the right.
+- **More details:** a progress ring, the speed over the whole copy, the file's size, the free space at the
+  destination, and switches for **Verify after copy** and, on USB drives and other removable drives, **Eject when
+  finished**.
+- **Several copies** show as rows in the same window. Copies that use the same drive run one after another (a
+  hard disk isn't made to jump between them); the others run at the same time.
+- **When an item already exists:** Replace, Skip or Keep Both (*name (2)*), Merge for folders, with both items'
+  size and date side by side and *Do this for all conflicts*. Settings can make it always replace, skip or keep both.
+- **Safe copies:** every file is written under a hidden temporary name (`.name.nu-part`) and only gets its name once
+  it is complete, so a cancelled or failed copy never leaves half a file behind or damages the one it would
+  replace. **Verify after copy** also reads every copy back from the disk and compares it (CRC32) before that.
+- **Safe moves:** on the same drive a move is a rename; between drives each item is deleted only after its copy
+  succeeded.
+- Errors (no permission, disk full…) ask **Retry**, **Skip** (or skip all) or **Stop**, and the window lists what
+  couldn't be copied at the end.
+- The copying runs in its own process (`nautilus-utils-copy`), so it carries on if you close Files.
+
+<details>
+<summary><b>🖼️ More details, the queue and a conflict</b></summary>
+
+| More details | Queue | A conflict |
+|---|---|---|
+| ![More details](docs/screenshots/copy-dialog-expanded.png) | ![Two copies](docs/screenshots/copy-dialog-queue.png) | ![Replace?](docs/screenshots/copy-dialog-conflict.png) |
+
+</details>
+
+<details>
+<summary><b>⚠️ Limitations</b></summary>
+
+- **Drag and drop** still uses Files' own copying (Files' drop code doesn't go through an action that can be taken
+  over).
+- Files' **Undo** (<kbd>Ctrl</kbd> <kbd>Z</kbd>) doesn't know about these copies.
+- Pictures and text on the clipboard (not files), and pasting into Trash, Recent, Starred, search results or Other
+  Locations, are left to Files.
+- Ownership isn't copied (like `cp`); permissions, times and extended attributes are.
+
+</details>
+
 ### ⚙️ Settings
 
 Files' main menu (☰) gets a **Nautilus Utils Settings** entry above *Preferences*. The window lists the
@@ -340,6 +394,7 @@ press **Apply**; closing the window without Apply discards them.
 | 🎨 **Folder Icons** | Icons by folder name (on/off) and the rules: folder name, icon (Choose Icon…), remove; add a rule with **+**. Invalid or duplicate names are marked red. |
 | 🌿 **Git** | On/off; status bar; history graph or plain list in the details pane; commit details on hover; status emblems; the status bar's border and colour; the IDE for *Open in IDE*. |
 | ⬆️ **Navigation** | Up and Refresh buttons (on/off). |
+| 📄 **Copy Dialog** | The copy window (on/off, off by default); verify after copy, start with More details, the percentage next to the bar, the window title (percentage complete or time remaining), and what to do when an item already exists (ask, replace, skip, keep both). |
 | 📋 **Details Pane** | On/off; position (right or bottom); border, margin, padding, corner radius; line under the header bar; custom background colour; icon size (16–256 px in steps of 16), pictures in a box of their shape or a fixed box, icon next to the name, centred name, preview box corner radius and margin; blurred background behind pictures; several selected: copy the folder previews' look, spacing, depth effect, shadow, rotation, bottom fade, card behind icons; for pictures, videos and PDFs: squares the size of icons, keep aspect ratio, border (colour, width), corner radius. Whether the pane is shown, its width and its height are kept as you leave them. |
 
 The settings are stored with GSettings (schema `io.github.zyrotec.NautilusUtils`; inspect them with
@@ -361,6 +416,7 @@ run with their defaults, the window says so, and Files logs one warning.
 | 🔨 meson + ninja, a C11 compiler | meson 1.0 or newer | Building. |
 | 🎵 gst-thumbnailers | optional | Album covers in folder previews. |
 | 🌿 git | any recent | The Git features (without it they stay off). |
+| 🗜️ zlib | any | The copy dialog's verification (CRC32). |
 
 In practice this means a distribution with **GNOME 51**:
 
@@ -386,7 +442,7 @@ schema, so no extra step is needed for it.
 # 1. Build tools and libraries
 sudo dnf install git meson ninja-build gcc nautilus-devel glib2-devel gtk4-devel libadwaita-devel \
                  gnome-desktop4-devel gdk-pixbuf2-devel cairo-devel gstreamer1-plugins-base-devel \
-                 poppler-glib-devel libgexiv2-devel gst-thumbnailers
+                 poppler-glib-devel libgexiv2-devel zlib-ng-compat-devel gst-thumbnailers
 
 # 2. Get the source and build it
 git clone https://github.com/zyrotec/nautilus-utils.git
@@ -419,7 +475,7 @@ sudo apt update
 sudo apt install git meson ninja-build gcc pkg-config \
                  libnautilus-extension-dev libglib2.0-dev libgtk-4-dev libadwaita-1-dev \
                  libgnome-desktop-4-dev libgdk-pixbuf-2.0-dev libcairo2-dev libgstreamer-plugins-base1.0-dev \
-                 libpoppler-glib-dev libgexiv2-dev shared-mime-info
+                 libpoppler-glib-dev libgexiv2-dev zlib1g-dev shared-mime-info
 sudo apt install gst-thumbnailers    # optional: album covers (skip if your release doesn't have it)
 
 # 2. Get the source and build it
@@ -446,7 +502,7 @@ On Manjaro, first check that `pacman -Q nautilus` shows 51 or newer.
 # 1. Build tools and libraries (libnautilus-extension holds the extension headers on Arch)
 sudo pacman -Syu --needed base-devel git meson ninja \
                  nautilus libnautilus-extension glib2 gtk4 libadwaita gnome-desktop-4 \
-                 gdk-pixbuf2 cairo gst-plugins-base poppler-glib libgexiv2 gst-thumbnailers
+                 gdk-pixbuf2 cairo gst-plugins-base poppler-glib libgexiv2 zlib gst-thumbnailers
 
 # 2. Get the source and build it
 git clone https://github.com/zyrotec/nautilus-utils.git
@@ -477,6 +533,7 @@ provide them):
 | `gnome-desktop-4` | ≥ 43 | `gnome-desktop4-devel`, `libgnome-desktop-4-dev` |
 | `gdk-pixbuf-2.0` | any | `gdk-pixbuf2-devel`, `libgdk-pixbuf-2.0-dev` |
 | `cairo` | ≥ 1.14 | `cairo-devel`, `libcairo2-dev` |
+| `zlib` | any | `zlib-ng-compat-devel`, `zlib1g-dev`, `zlib` |
 
 Plus `meson` (≥ 1.0), `ninja`, a C11 compiler (`gcc` or `clang`) and `pkg-config`. Then:
 
@@ -575,6 +632,10 @@ cp data/io.github.zyrotec.NautilusUtils.gschema.xml ~/.local/share/glib-2.0/sche
 glib-compile-schemas ~/.local/share/glib-2.0/schemas
 ```
 
+The copy dialog's process (`build/src/copier/nautilus-utils-copy`) is found next to the linked module, so it
+needs no link of its own; a running copy window keeps its old build until it closes. It can also be tried on its own:
+`build/src/copier/nautilus-utils-copy --copy --to DIR FILE…` (`--details`, `--verify`).
+
 Nautilus keeps running in the background, so a rebuild only takes effect after it quits:
 
 ```bash
@@ -672,6 +733,14 @@ build/tests/folder-preview/bench-core DIR  # per-stage timings of the pipeline o
 | `src/git/gt_page.c` | Git: the details pane's Git view (branch card, history graph, hover card) |
 | `src/git/gt_clone.c`, `gt_auth.c` | Git: the clone and sign-in dialogs |
 | `src/git/gt_hook.c` | **Unsupported**: the status bar in Nautilus' private window |
+| `src/copy-dialog/copy_dialog.c` | Copy dialog: set-up, tear-down, follows the settings |
+| `src/copy-dialog/cp_hook.c` | **Unsupported**: takes over Files' paste / Copy to / Move to actions |
+| `src/copy-dialog/cp_launch.c` | Copy dialog: writes the job file and starts the copy process |
+| `src/copier/cw_engine.c` | The copy process's engine: scan, copy under a temporary name, verify, move, conflicts, pause |
+| `src/copier/cw_queue.c` | Which copies run at the same time (one at a time per drive) |
+| `src/copier/cw_util.c` | Job files, names, speed and time left, drives |
+| `src/copier/cw_app.c`, `cw_window.c`, `cw_card.c` | `nautilus-utils-copy`: the application, its window and one copy's card |
+| `src/copier/cw_ring.c`, `cw_graph.c`, `cw_dialogs.c` | The progress ring, the speed graph, the questions (conflicts, errors) |
 | `src/common/nu_content.c` | The column around Files' tabs that the details pane and the Git bar share |
 | `src/common/nu_settings.c` | Shared settings service (GSettings snapshot + change notifications) |
 | `src/settings/settings_dialog.c` | The "Nautilus Utils Settings" window |

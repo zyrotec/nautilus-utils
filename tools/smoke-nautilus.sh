@@ -17,7 +17,8 @@
 # DP_STALL_SAMPLER=1: log where slow details-pane main-thread steps were (stacks sampled every ms, PLAN.md §13.14).
 # SMOKE_PERF=1: an optimised build WITHOUT sanitizers (timings only, e.g. the details pane's main-thread steps,
 #   PLAN.md §13.9 Phase 5); sanitizer checks then find nothing by construction.
-# SMOKE_ONLY=dp (--auto only): run just the details-pane round (fast iteration on that feature).
+# SMOKE_ONLY=dp (--auto only): run just the details-pane round (fast iteration on that feature); likewise gt (Git)
+#   and cp (copy dialog).
 # SMOKE_TOGGLES=N (--auto only, default 25): switch each feature off and on N times through the settings
 #   (PLAN.md §9) and check that nothing of ours is left while off and everything comes back when on.
 #
@@ -122,7 +123,7 @@ cp "$ROOT"/tests/details-pane/data/{photo.jpg,pic.png} "$DP_TREE/pics/"
     ASAN_OPTIONS="log_path='$LOG/asan':detect_leaks=1:verify_asan_link_order=0" \
     UBSAN_OPTIONS="log_path='$LOG/ubsan':print_stacktrace=1" \
     LSAN_OPTIONS="suppressions='$ROOT/tools/lsan.supp':print_suppressions=0" \
-    G_MESSAGES_DEBUG="nautilus-utils folder-preview sidebar-drives settings folder-views folder-icons details-pane git" \
+    G_MESSAGES_DEBUG="nautilus-utils folder-preview sidebar-drives settings folder-views folder-icons details-pane git copy-dialog" \
     GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$ROOT/build/data" \
     GST_PLUGIN_FEATURE_RANK="fakeaudiosink:MAX" \
     DP_STALL_SAMPLER="${DP_STALL_SAMPLER:-}" \
@@ -524,12 +525,52 @@ gt_round() {
   rm -rf "$GT_PLAIN" "$src"
 }
 
+# Copy dialog (PLAN.md §15): Files' Copy / Cut + Paste, Ctrl+V's action and Paste Into Folder go to our copy process
+# (the files arrive, a cut moves); switched off, Files pastes itself. Who copied shows in the log ("copy N item(s) →").
+CP_TREE="$LOG/cptree"
+cp_check() { # what, test arguments…
+  local what="$1"; shift
+  if test "$@"; then echo "cp: $what OK" >> "$LOG/cp-checks"; else echo "cp: $what MISSING" >> "$LOG/cp-checks"; fi
+}
+cp_round() {
+  rm -rf "$CP_TREE"; mkdir -p "$CP_TREE/src/sub" "$CP_TREE/dst/inner" "$CP_TREE/off"
+  echo a > "$CP_TREE/src/a.txt"; echo b > "$CP_TREE/src/b.txt"; echo c > "$CP_TREE/src/sub/c.txt"; echo d > "$CP_TREE/src/d.txt"
+  local u src dst off
+  u() { python3 -I -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$1"; }
+  src="$(u "$CP_TREE/src")"; dst="$(u "$CP_TREE/dst")"; off="$(u "$CP_TREE/off")"
+  cmd cp-dump 0.3                                                         # off by default (C1)
+  cmd "st-set copy-dialog-enabled true" 1; cmd cp-dump 0.3
+  cmd st-open 1.5; cmd "st-tab copy-dialog" 1; cmd "dp-png $LOG/cp-settings.png" 1; cmd st-close 0.5
+  cmd "sd-open $src" 2; cmd "cp-select a.txt" 0.5; cmd "cp-act copy" 0.5
+  cmd "sd-open $dst" 2; cmd "cp-act paste" 5
+  cp_check "copy + paste" -f "$CP_TREE/dst/a.txt" -a -f "$CP_TREE/src/a.txt"
+  cmd "sd-open $src" 2; cmd "cp-select b.txt" 0.5; cmd "cp-act cut" 0.5
+  cmd "sd-open $dst" 2; cmd "cp-act paste_accel" 5                         # what Ctrl+V runs
+  cp_check "cut + Ctrl+V moves" -f "$CP_TREE/dst/b.txt" -a ! -e "$CP_TREE/src/b.txt"
+  cmd "sd-open $src" 2; cmd "cp-select sub" 0.5; cmd "cp-act copy" 0.5
+  cmd "sd-open $dst" 2; cmd "cp-select inner" 0.5; cmd "cp-act paste-into" 5
+  cp_check "paste into folder" -f "$CP_TREE/dst/inner/sub/c.txt"
+  for _ in 1 2 3 4 5; do cmd "st-set copy-dialog-enabled false" 0.4; cmd "st-set copy-dialog-enabled true" 0.4; done
+  cmd "st-set copy-dialog-enabled false" 1; cmd cp-dump 0.3
+  cmd "sd-open $src" 2; cmd "cp-select d.txt" 0.5; cmd "cp-act copy" 0.5
+  cmd "sd-open $off" 2; cmd "cp-act paste" 4
+  cp_check "off: Files' own paste" -f "$CP_TREE/off/d.txt"
+  cmd "st-reset copy-dialog-enabled" 0.5
+  cmd "sd-open $DIR_URI" 2
+}
+
 if [ -n "$AUTO" ] && [ "${SMOKE_ONLY:-}" = gt ]; then
   gt_round
+elif [ -n "$AUTO" ] && [ "${SMOKE_ONLY:-}" = cp ]; then
+  cp_round
 elif [ -n "$AUTO" ] && [ "${SMOKE_ONLY:-}" = dp ]; then
   dp_round
 elif [ -n "$AUTO" ]; then
   end=$(( $(date +%s) + AUTO ))
+  # First: the clipboard needs the test window to have the keyboard focus (Wayland ignores a clipboard set by an
+  # unfocused client); after the other rounds' dialogs and windows it often hasn't, and then even Files' own paste
+  # finds nothing.
+  cp_round
   dp_round
   gt_round
   icons_round
@@ -613,7 +654,7 @@ for r in "${reports[@]}"; do
   fi
 done
 
-ours_warnings="$(grep -E '(nautilus-utils|folder-preview|sidebar-drives|settings|folder-views|folder-icons|details-pane)-(WARNING|CRITICAL)' "$LOG/nautilus.log" || true)"
+ours_warnings="$(grep -E '(nautilus-utils|folder-preview|sidebar-drives|settings|folder-views|folder-icons|details-pane|git|copy-dialog|copier)-(WARNING|CRITICAL)' "$LOG/nautilus.log" || true)"
 if [ -n "$ours_warnings" ]; then
   echo "FINDING: warnings/criticals from our log domain:"
   echo "$ours_warnings" | sed 's/^/    | /'
@@ -732,6 +773,20 @@ if [ -n "$AUTO" ] && { [ "$n_dp_ok" -eq 0 ] || [ "$n_dp_button" -eq 0 ]; }; then
   echo "FINDING: details pane never checked (expectations ok: $n_dp_ok, button shown: $n_dp_button)"; fail=1
 fi
 
+# Copy dialog: every check held; our copy process did the pastes while on and none while off.
+cp_fail="$(grep -h MISSING "$LOG/cp-checks" 2>/dev/null || true)$(grep -E 'cp (select|act) .*(NOT FOUND|FAILED)' "$LOG/nautilus.log" || true)"
+cp_fail="$cp_fail$(grep -E 'item\(s\) → .*cptree/off' "$LOG/nautilus.log" || true)"
+n_cp_ours="$(grep -cE '(copy|move) [0-9]+ item\(s\) → .*cptree/dst' "$LOG/nautilus.log" || true)"
+n_cp_ok="$(grep -c ' OK$' "$LOG/cp-checks" 2>/dev/null || true)"
+n_cp_on="$(grep -c 'cp dump: on=1 helper=.*nautilus-utils-copy' "$LOG/nautilus.log" || true)"
+if [ -f "$LOG/cp-checks" ] && { [ "$n_cp_ours" -lt 3 ] || [ "$n_cp_on" -eq 0 ]; }; then
+  cp_fail="$cp_fail (pastes by our copy process: $n_cp_ours of 3, enabled dumps: $n_cp_on)"
+fi
+if grep -q "off: Files' own paste MISSING" "$LOG/cp-checks" 2>/dev/null; then
+  cp_fail="$cp_fail (Files' own paste found nothing either: the test window had no clipboard, see cp_round)"
+fi
+[ -z "$cp_fail" ] || { echo "FINDING: copy dialog:"; echo "$cp_fail" | head -10 | sed 's/^/    | /'; fail=1; }
+
 loaded="$(grep -c 'folder-preview loaded' "$LOG/nautilus.log" || true)"
 sidebar_ok="$(grep -c 'sd dump: .*OS-ROW' "$LOG/nautilus.log" || true)"
 [ "$sidebar_ok" -gt 0 ] || { echo "FINDING: the sidebar-drives hook never showed its OS row"; fail=1; }
@@ -749,6 +804,7 @@ echo "  settings toggles:       sidebar off-dumps $n_off, preview off-states $n_
 echo "  folder views:           tab checks $n_fv_checked, named checks $n_fv_expect, off-dumps $n_fv_off, smooth transitions $n_fv_trans, wrong: $([ -z "$fv_bad" ] && echo 0 || echo SOME)"
 echo "  details pane:           expectations ok $n_dp_ok, failed: $([ -z "$dp_fail" ] && echo 0 || echo SOME), button shown in $n_dp_button dumps"
 echo "  git:                    expectations ok $n_gt_ok, failed: $([ -z "$gt_fail" ] && echo 0 || echo SOME)"
+echo "  copy dialog:            checks ok ${n_cp_ok:-0}, pastes by the copy process ${n_cp_ours:-0}, failed: $([ -z "$cp_fail" ] && echo 0 || echo SOME)"
 echo "  sanitizer report files: ${#reports[@]} (only blocks mentioning our code count)"
 echo "  result:                 $([ $fail -eq 0 ] && [ "$loaded" -gt 0 ] && echo PASS || echo FAIL)"
 [ "$loaded" -gt 0 ] || fail=1

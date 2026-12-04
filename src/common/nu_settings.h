@@ -115,6 +115,7 @@ typedef enum
   NU_CHANGED_GIT            = 1 << 14, /* git-enabled, git-status-bar, git-ide, git-pane-git, git-history-graph,
                                         * git-bar-*, git-commit-tooltip, git-emblems */
   NU_CHANGED_NAV_BUTTONS    = 1 << 15, /* nav-buttons-enabled */
+  NU_CHANGED_COPY_DIALOG    = 1 << 16, /* copy-dialog-enabled (the copy process reads its other keys itself) */
 } NuChanged;
 
 typedef struct
@@ -199,6 +200,7 @@ typedef struct
   gboolean        git_commit_tooltip;
   gboolean        git_emblems;
   gboolean        nav_buttons_enabled;
+  gboolean        copy_dialog_enabled;
 } NuConfig;
 
 #define NU_DETAILS_PANE_WIDTH_MIN 260

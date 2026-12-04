@@ -324,6 +324,7 @@ test_each_group (void)
     { "git-commit-tooltip", NU_CHANGED_GIT },
     { "git-emblems", NU_CHANGED_GIT },
     { "nav-buttons-enabled", NU_CHANGED_NAV_BUTTONS },
+    { "copy-dialog-enabled", NU_CHANGED_COPY_DIALOG },
     { "details-pane-stack-border", NU_CHANGED_DP_LOOK },
     { "details-pane-stack-media-square", NU_CHANGED_DP_LOOK },
     { "git-enabled", NU_CHANGED_GIT },

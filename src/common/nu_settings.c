@@ -84,6 +84,7 @@ static const NuConfig defaults = {
   .git_commit_tooltip = TRUE,
   .git_emblems = TRUE,
   .nav_buttons_enabled = TRUE,
+  .copy_dialog_enabled = FALSE,
 };
 
 /* Key name → group reported to listeners. */
@@ -172,6 +173,7 @@ static const struct
   { "git-commit-tooltip", NU_CHANGED_GIT },
   { "git-emblems", NU_CHANGED_GIT },
   { "nav-buttons-enabled", NU_CHANGED_NAV_BUTTONS },
+  { "copy-dialog-enabled", NU_CHANGED_COPY_DIALOG },
 };
 
 typedef struct
@@ -388,6 +390,7 @@ read_all (void)
   c->git_commit_tooltip = g_settings_get_boolean (s, "git-commit-tooltip");
   c->git_emblems = g_settings_get_boolean (s, "git-emblems");
   c->nav_buttons_enabled = g_settings_get_boolean (s, "nav-buttons-enabled");
+  c->copy_dialog_enabled = g_settings_get_boolean (s, "copy-dialog-enabled");
 }
 
 static gboolean
